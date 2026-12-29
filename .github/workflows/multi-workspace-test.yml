@@ -31,6 +31,13 @@ jobs:
           docker compose --env-file .env restart outline
           docker compose --env-file .env up --detach --wait --wait-timeout 300
           bash check.sh
+      - name: Check browser login and switching after restart
+        run: |
+          testDir="$(mktemp -d)"
+          cp multi-workspace/browser.mjs "$testDir/"
+          cd "$testDir"
+          npm install --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.66.1
+          node browser.mjs
       - name: Stop temporary stack
         if: always() && hashFiles('multi-workspace/.env') != ''
         working-directory: multi-workspace
