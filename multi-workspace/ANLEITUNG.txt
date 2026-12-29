@@ -1,6 +1,10 @@
 Outline 1.14.1 mit mehreren Workspaces
 Lokaler Docker-Test für eine frische Installation
 
+Für die Übernahme einer Einzelinstanz den Abschnitt zur Migration in
+multi-workspace/dockge/README.md lesen. Auf Bestandsdaten weder start.sh
+noch check.sh --init ausführen.
+
 Für Dockge, Nginx Proxy Manager und eigene Subdomains das fertige Image
 und die separate Anleitung unter multi-workspace/dockge/README.md verwenden.
 

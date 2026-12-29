@@ -4,7 +4,73 @@ Ein Outline-Server, eine PostgreSQL-Datenbank und je eine Subdomain pro Workspac
 
 **Nur für einen frischen Test mit Beispieldaten.** Der Stack ist für zwei Hosts ausgelegt. Auf dem einen laufen Dockge und Outline, auf dem anderen läuft Nginx Proxy Manager (NPM). Alle Workspaces teilen sich Dienste, Administratoren der Infrastruktur und Backups. Keine produktive Datenbank anbinden. Vor dem ersten Aufruf den Zugriff bei NPM auf die eigene IP oder das VPN beschränken. Der erste Besucher kann den ersten Administrator anlegen. Diese Einschränkung für den Test beibehalten.
 
-## 1. Domain und DNS
+[Testlauf der Version 1.14.1-mw.2](https://github.com/gschmucker95/outline/actions/runs/52530365859) · [Quellstand des Images](https://github.com/gschmucker95/outline/tree/e3bd24161da211aad34531353a2c352a77623528)
+
+Geprüfter Registry-Digest für Linux/amd64
+
+```text
+ghcr.io/gschmucker95/outline-multi-workspace@sha256:ddb9c1b82042c7d13cc1e8257e1f4c3bfa8c38cf0bdabbde533c645eb58d2a91
+```
+
+Der automatisierte Test richtet mit demselben Image zunächst eine einzelne Instanz mit deaktiviertem Multi-Workspace-Modus ein. Er prüft die anschließende Umstellung mit PostgreSQL, E-Mail-Anmeldung, einem veröffentlichten Dokument, einem zweiten Workspace sowie Neustarts. Datenbanken älterer Versionen und externe Anmeldeanbieter sind separat zu prüfen.
+
+## Bestehende Einzelinstanz umstellen
+
+**Dies ist eine einmalige Datenbankänderung.** Zuerst eine getrennte, wiederherstellbare Kopie testen. Für eine Neuinstallation die Migration deaktiviert lassen und mit Abschnitt 1 fortfahren.
+
+### Vor dem ersten Start
+
+1. Die bisherige Outline-Version und den tatsächlich verwendeten internen Port feststellen. Der Fork basiert auf Outline 1.14.1. Eine neuere Installation nicht auf diese Version zurückstufen. Bei älteren Versionen die regulären Outline-Updates zuerst separat auf einer Kopie testen.
+2. PostgreSQL, lokale Anhänge bzw. Objektspeicher, die bisherige Compose-Konfiguration und die ursprünglichen Schlüssel sichern. Die Wiederherstellung prüfen. Die Testkopie braucht getrennte Volumes, eine eigene Datenbank, ein eigenes Redis und isolierten Mailversand. Keine Testinstanz mit Zugriff auf produktive Speicherdaten starten.
+3. Für die spätere Umstellung alle bisherigen Outline-Dienste einschließlich Worker anhalten. Die Zuordnung zum bisherigen Datenbestand und die Werte für `SECRET_KEY`, `UTILS_SECRET`, Authentifizierung und Speicher beibehalten. **Kein `setup.sh` oder `check.sh --init` für die Übernahme ausführen.** Das unten beschriebene Beispielprojekt ist für eine leere Datenbank vorgesehen.
+4. In diesem Beispiel bleibt `wiki.example.org` der Einstieg. Im DNS, in Nginx Proxy Manager und im TLS-Zertifikat **beide** Namen einrichten, also `wiki.example.org` und `*.wiki.example.org`. Ein Wildcard-Zertifikat allein deckt den ursprünglichen Einstieg nicht ab. Beide Namen leiten auf dasselbe Backend. Den vorhandenen Host-Header und das externe Protokoll durchreichen. WebSockets einschalten. HTTP zum internen Port nur vom vertrauenswürdigen Proxy aus erlauben.
+
+### Konfiguration im bestehenden Dockge-Stack
+
+Im bisherigen Outline-Dienst das Image auf `ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.2` ändern. Die folgenden Werte in der vom Dienst geladenen Umgebungsdatei setzen. `wiki.example.org` steht für die bisherige eigene Domain. Die private IP des Backends gehört ausschließlich in die Netzwerkkonfiguration.
+
+```dotenv
+URL=https://wiki.example.org
+ENABLE_MULTI_WORKSPACE=true
+MIGRATE_EXISTING_WORKSPACE=true
+DEFAULT_WORKSPACE_SUBDOMAIN=app
+```
+
+Der Dienst benötigt die vier tatsächlichen Umgebungsvariablen im Container. Eine lokale Compose-Datei `.env` allein dient der Variablenersetzung. Bei einem vorhandenen `env_file: ./.env` prüfen, ob der Abschnitt `environment` einzelne Werte überschreibt. Alternativ die folgenden Zeilen in den bestehenden `environment`-Abschnitt übernehmen. Alle anderen Einträge beibehalten.
+
+```yaml
+      URL: "${URL:?URL fehlt}"
+      ENABLE_MULTI_WORKSPACE: "${ENABLE_MULTI_WORKSPACE:-false}"
+      MIGRATE_EXISTING_WORKSPACE: "${MIGRATE_EXISTING_WORKSPACE:-false}"
+      DEFAULT_WORKSPACE_SUBDOMAIN: "${DEFAULT_WORKSPACE_SUBDOMAIN:-}"
+```
+
+**Port beachten.** Das Testimage verwendet standardmäßig den internen Port 3010. Bei einem bisherigen Mapping wie `3010:3000` den internen Port durch `PORT=3000` im Container beibehalten. Die bestehende Freigabe und das Ziel in NPM können dann unverändert bleiben. Den Dienst in Dockge mit der geänderten Konfiguration neu erstellen.
+
+### Ablauf und Funktionstest
+
+| Einstellung | Verhalten |
+| --- | --- |
+| `ENABLE_MULTI_WORKSPACE=true` | Aktiviert die Zuordnung zu Workspaces anhand des Hostnamens. Nach der Migration aktiviert lassen. |
+| `MIGRATE_EXISTING_WORKSPACE=true` | Versucht beim Start die einmalige Umstellung. Standardmäßig aus. |
+| `DEFAULT_WORKSPACE_SUBDOMAIN=app` | Verschiebt den bisherigen Workspace auf `app.wiki.example.org`. Zulässig sind 2 bis 32 Kleinbuchstaben, Ziffern und innere Bindestriche. Keine vollständige Domain. |
+
+Bei einer URL ohne führendes `app.` ist die vollständige Domain der zentrale Einstieg. Das bisherige Format `URL=https://app.wiki.example.org` bleibt unterstützt. In diesem älteren Format ist `app` bereits durch den Einstieg belegt. Für die Migration dann einen anderen Namen wie `intern` wählen.
+
+Die Umstellung findet nach den regulären Outline-Datenbankmigrationen statt. Sie ändert die Subdomain des vorhandenen Workspace, auch wenn dieser bereits eine automatisch erzeugte Subdomain hat. Team-ID, Dokumente, Benutzer, Sammlungen und Speicherorte werden nicht neu angelegt. Subdomain und Migrationsmarkierung werden in derselben PostgreSQL-Transaktion gespeichert. Bei fehlendem oder uneindeutigem Workspace, einer bestehenden individuellen Workspace-Domain, einer Sperrung oder einem Adresskonflikt bricht der Vorgang ab. Der Webserver startet in diesem Fall nicht. Eine Ablehnung dieser Umstellung macht vorherige reguläre Outline-Schemaänderungen nicht rückgängig.
+
+1. Im Protokoll nach `Workspace migration completed` suchen. Bei einer Wiederholung mit unverändertem Ziel lautet die Meldung `Workspace migration already completed`. Eine Änderung der Zieladresse löst keine weitere automatische Umbenennung aus.
+2. Die bestehende Administration direkt unter `https://app.wiki.example.org` anmelden. Am zentralen Einstieg `https://wiki.example.org` kann im Eingabefeld `app` gewählt werden. Die frühere Browser-Sitzung wird nicht übertragen.
+3. Bestehende Dokumente, Sammlungen, Anhänge und Berechtigungen prüfen. Alte Links unter `/doc/` und `/collection/` werden vom Einstieg an den markierten Workspace umgeleitet. Die Weiterleitung erhält Pfad und Query. Bei API-Clients die neue Workspace-URL eintragen. Anmeldeanbieter, Callback-Adressen, Freigabelinks und Integrationen vor einer produktiven Nutzung gesondert testen.
+4. Nach erfolgreicher Kontrolle **nur `MIGRATE_EXISTING_WORKSPACE=false` setzen** und den Container neu erstellen. Die URL, den Subdomain-Wert und `ENABLE_MULTI_WORKSPACE=true` beibehalten. Danach einen zweiten Workspace über das Administratormenü anlegen und die Trennung prüfen.
+
+Für einen Rückweg alle neuen Dienste anhalten und den gesicherten Stand aus Datenbank, Speicher, Umgebungsdatei und bisherigem Image gemeinsam wiederherstellen. Das Deaktivieren des Migrationsschalters setzt die Datenbank nicht zurück. Spätere Änderungen müssen bei einer Wiederherstellung separat berücksichtigt werden.
+
+[Outline Docker und Datenbankmigrationen](https://docs.getoutline.com/s/hosting/doc/docker-7pfeLP5a8t) · [Umgebungsvariablen in Compose](https://docs.docker.com/compose/how-tos/environment-variables/set-environment-variables/)
+
+## Neuinstallation mit einer leeren Datenbank
+
+### 1. Domain und DNS
 
 Ersetze im Folgenden `wiki.example.org` durch eine freie, ausschließlich für diesen Test verwendete Basisdomain. Bei `wiki.example.org` ergeben sich folgende Adressen.
 
@@ -18,9 +84,15 @@ Lege einen DNS-Eintrag für `*.wiki.example.org` an. Ein A-Record zeigt auf die 
 
 Das Wildcard-Zertifikat `*.wiki.example.org` deckt genau die benötigte Ebene ab. Ein Zertifikat für `*.example.org` reicht hier nicht aus. In NPM unter **SSL Certificates** das Wildcard-Zertifikat importieren oder über Let's Encrypt per DNS-Challenge beziehen. DNS-Zugangsdaten ausschließlich im Zertifikatsdienst hinterlegen. Alternativ für einen Test mit festen Namen die drei Hosts direkt im DNS, im Proxy und im Zertifikat eintragen. Weitere Workspaces benötigen dann jeweils einen neuen Eintrag.
 
-## 2. Docker-Image beziehen
+### 2. Docker-Image beziehen
 
-Der Docker-Host muss mit dem von Dockge verwalteten Docker-Daemon übereinstimmen. Das Image wird vor dem Start einmal geladen. Im Stack gibt es keinen Build. Die feste Version lautet `ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.1`.
+Der Docker-Host muss mit dem von Dockge verwalteten Docker-Daemon übereinstimmen. Das Image wird vor dem Start einmal geladen. Im Stack gibt es keinen Build. Die feste Version lautet `ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.2`.
+
+Zum Laden der Version auf dem Docker-Host genügt bei einem öffentlich verfügbaren Paket der folgende Befehl.
+
+```bash
+docker pull ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.2
+```
 
 Bei einem privaten Paket auf GitHub im eigenen Konto ein Personal Access Token (classic) mit `read:packages` erstellen. Als Passwort im interaktiven Login eingeben, weder im Stack noch in der Shell-Historie speichern. Als Benutzer den GitHub-Account mit Leserecht verwenden. Dieses Beispiel verwendet ein temporäres Docker-Profil.
 
@@ -30,11 +102,11 @@ Bei einem privaten Paket auf GitHub im eigenen Konto ein Personal Access Token (
   export DOCKER_CONFIG="$(mktemp -d)"
   trap 'rm -f -- "$DOCKER_CONFIG/config.json"; rmdir "$DOCKER_CONFIG"' EXIT
   docker login ghcr.io --username gschmucker95
-  docker pull ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.1
+  docker pull ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.2
 )
 ```
 
-Sofern das Paket öffentlich freigegeben ist, genügt der einzelne `docker pull`-Befehl. Die Compose-Einstellung `pull_policy: missing` verwendet die bereits geladene Version. Bei einem privaten Image den Stack in Dockge regulär starten. Die separate Funktion **Update** kann erneut Zugangsdaten verlangen.
+Die Compose-Einstellung `pull_policy: missing` verwendet die bereits geladene Version. Bei einem privaten Image den Stack in Dockge regulär starten. Die separate Funktion **Update** kann erneut Zugangsdaten verlangen.
 
 ### Alternative ohne Registry-Token
 
@@ -45,7 +117,7 @@ cat image.txt
 sha256sum --check SHA256SUMS && docker image load --input outline-mw-amd64.tar.gz
 ```
 
-## 3. Stack auf dem Docker-Host vorbereiten
+### 3. Stack auf dem Docker-Host vorbereiten
 
 Benötigt werden Docker Compose v2, Bash, OpenSSL und curl. Den bei Dockge konfigurierten Stack-Pfad verwenden. In diesem Beispiel lautet er `/opt/stacks`. Ein vorhandenes Stack-Verzeichnis keinesfalls überschreiben. Den folgenden Abschnitt in einer Bash-Shell ausführen. Die Beispieladresse `192.168.10.20` durch die private IPv4-Adresse des Docker-Hosts mit Outline ersetzen. Die Basisdomain ohne `https://`, `app.`, Platzhalter, Port oder Pfad eintragen.
 
@@ -67,7 +139,7 @@ Benötigt werden Docker Compose v2, Bash, OpenSSL und curl. Den bei Dockge konfi
 
 Das Skript speichert die Basisdomain, die private IPv4-Adresse, den Zielport und drei zufällige Schlüssel bzw. Kennwörter in der lokalen Datei `.env` mit Modus 0600. Es prüft die Compose-Konfiguration und überschreibt keine bestehende Datei. Die Datei `.env` sicher aufbewahren. Bei einem anderen Benutzer im Dockge-Container die Eigentümerschaft passend setzen.
 
-## 4. Verbindung zwischen den Hosts absichern
+### 4. Verbindung zwischen den Hosts absichern
 
 | Quelle | Ziel im Beispiel | Freigabe |
 | --- | --- | --- |
@@ -80,7 +152,7 @@ Das Skript speichert die Basisdomain, die private IPv4-Adresse, den Zielport und
 
 Der Verkehr vom NPM zum Backend läuft über HTTP. Nur in einem geschützten Netz oder VPN einsetzen. Zwischen den Hosts ist kein gemeinsames Docker-Netz notwendig. Redis und PostgreSQL werden nicht veröffentlicht. Der Mailpit-Webzugang bleibt an die Loopback-Adresse des Docker-Hosts gebunden.
 
-## 5. Dockge und Nginx Proxy Manager
+### 5. Dockge und Nginx Proxy Manager
 
 In Dockge **Scan Stacks Folder** wählen, **outline-mw** öffnen und den Stack starten. In NPM unter **Hosts → Proxy Hosts** einen Eintrag anlegen.
 
@@ -107,7 +179,7 @@ proxy_send_timeout 3600s;
 
 Keinen zusätzlichen Proxy-Host für Mailpit und keine Portfreigaben für PostgreSQL oder Redis anlegen.
 
-## 6. Workspaces testen
+### 6. Workspaces testen
 
 1. Im Browser `https://app.wiki.example.org` öffnen und Alpha mit einem Testnamen und `admin@example.com` einrichten.
 2. Nach dem Wechsel zu Alpha oben links das Kontomenü öffnen und über **Neuer Workspace** den Workspace Bravo erstellen. Im Menü zwischen beiden wechseln.
@@ -139,7 +211,7 @@ docker compose port outline-mw 3010
 | Keine Mail | Mailpit über den SSH-Tunnel aufrufen, korrekte Workspace-Subdomain und bereits angelegtes Konto prüfen |
 | Fehlender Zugriff auf GHCR | Image vorab auf demselben Docker-Daemon laden, Token und Paketberechtigung prüfen |
 
-Zum Beenden in Dockge **Stop** oder im Stack-Verzeichnis `docker compose down` verwenden. Die Daten bleiben in eigenen benannten Volumes. Den Stack-Namen und die Schlüssel beibehalten. Vorhandene Installationen, SSO und Produktivbetrieb sind nicht Gegenstand dieses Tests.
+Zum Beenden in Dockge **Stop** oder im Stack-Verzeichnis `docker compose down` verwenden. Die Daten bleiben in eigenen benannten Volumes. Den Stack-Namen und die Schlüssel beibehalten. Für bestehende Installationen gilt der Abschnitt zur Umstellung oben. Externes SSO und Produktivbetrieb sind nicht validiert.
 
 ### Optionaler eigener Mailversand
 
