@@ -12,6 +12,7 @@ const originFor = (label) =>
 const app = originFor("app");
 const alpha = originFor("alpha");
 const bravo = originFor("bravo");
+const renamed = originFor("bravo-new");
 const mailpit = `http://127.0.0.1:${testProxy ? 18025 : 8025}/api/v1`;
 const email = "admin@example.com";
 
@@ -94,7 +95,8 @@ page.on("response", (response) => {
 // Keep the test browser on this stack, even if a link is misconfigured.
 await page.route("**/*", (route) => {
   const origin = new URL(route.request().url()).origin;
-  return [app, alpha, bravo].includes(origin) ? route.continue() : route.abort();
+  const allowed = [app, alpha, bravo].includes(origin) || (testProxy && origin === renamed);
+  return allowed ? route.continue() : route.abort();
 });
 
 // Retry a blank GET landing page once. Never replay a form submission or
@@ -249,10 +251,18 @@ try {
   console.log("OK. Browser chooser and workspace links.");
 
   if (testProxy) {
-    step = "verify workspace settings behind TLS";
+    // Route interception disables Chrome's cache. The preceding two logins
+    // and account switch already fetch almost 3,000 assets from one IP.
+    await page.goto("about:blank");
+    console.log("OK. Waiting for the standard request window before the settings test.");
+    await delay(61000);
+    rateLimited = false;
+    step = "verify workspace security settings behind TLS";
     await page.goto(bravo + "/settings/security");
     await page.locator("#inviteRequired").first().waitFor({ state: "attached" });
     await page.locator("#memberTeamCreate").first().waitFor({ state: "attached" });
+    console.log("OK. Security settings for editor creation and SSO invites are visible.");
+    step = "verify workspace address and opt-in deletion behind TLS";
     await page.goto(bravo + "/settings/details");
     const field = page.locator("input#subdomain");
     await field.waitFor();
@@ -265,7 +275,7 @@ try {
     step = "change workspace address via HTTPS";
     await field.fill("bravo-new");
     await page.getByRole("button", { name: "Save", exact: true }).first().click();
-    await page.waitForURL((u) => u.origin === originFor("bravo-new") && !u.pathname.startsWith("/auth/"));
+    await page.waitForURL((u) => u.origin === renamed && !u.pathname.startsWith("/auth/"));
     await account.waitFor();
     console.log("OK. Security settings, deletion disabled by default and browser transfer on rename.");
   }
