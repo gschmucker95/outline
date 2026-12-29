@@ -108,27 +108,76 @@ try {
   await page.goto(bravo);
   await login(bravo);
 
-  step = "select Alpha from two remembered workspaces";
+  step = "check the workspace chooser";
   await page.goto(app);
-  await page.locator('a[href="' + bravo + '/"]').waitFor();
-  await page.locator('a[href="' + alpha + '/"]').click();
+  const links = page.locator("a[href]");
+  const alphaLink = links.filter({ hasText: "Alpha" }).first();
+  const bravoLink = links.filter({ hasText: "Bravo" }).first();
+  await input.or(alphaLink).or(bravoLink).first().waitFor();
+  const chooserWorks = await alphaLink.isVisible() && await bravoLink.isVisible();
+  if (chooserWorks) {
+    step = "follow the link to Alpha";
+    await alphaLink.click();
+  } else {
+    // Exercise the menu independently, but fail the run if the chooser failed.
+    console.error("Missing chooser links. Testing the account menu separately.");
+    await reportPage();
+    await page.goto(alpha);
+  }
+
+  step = "load the signed-in Alpha workspace";
   await page.waitForURL((u) => u.origin === alpha && u.pathname !== "/");
-  const account = page.locator('[aria-label="Account"]').first();
+  const account = page.locator('button[aria-label="Account"]').first();
   await account.waitFor();
   await page.keyboard.press("Escape");
   step = "open admin menu in Alpha";
   await account.click();
   await page.getByText(/^New workspace/).first().waitFor();
+  console.log("OK. New workspace is available to the administrator.");
   step = "switch to Bravo from Alpha";
   await page.getByText("Bravo", { exact: true }).first().click();
   await page.waitForURL((u) => u.origin === bravo && u.pathname !== "/");
   await account.waitFor();
-  console.log("OK. Browser chooser, admin action and workspace switch.");
+  console.log("OK. Browser workspace switch via account menu.");
+  if (!chooserWorks) {
+    step = "list both workspaces on the entry page";
+    throw new Error("Missing chooser");
+  }
+  console.log("OK. Browser chooser and workspace links.");
 } catch {
+  await reportPage().catch(() => undefined);
   // Avoid Playwright error messages containing the one-time link or cookies.
   console.error("Navigation status history", navigation.slice(-12), appErrors.slice(-3));
   console.error("Browser test failed at " + step + " (navigation status " + lastResponse + ")");
   process.exitCode = 1;
 } finally {
   await browser.close();
+}
+
+// Only report switcher state, never session contents, credentials or URLs.
+async function reportPage() {
+  const summary = await page.evaluate(() => {
+    const labels = document.body.innerText;
+    const raw = document.cookie.split("; ").find((s) => s.startsWith("sessions="));
+    let count = 0;
+    try {
+      count = raw ? Object.keys(JSON.parse(decodeURIComponent(raw.slice(9)))).length : 0;
+    } catch {
+      count = -1;
+    }
+    return {
+      enabled: window.env?.ENABLE_MULTI_WORKSPACE === true,
+      root: window.env?.URL === window.location.origin,
+      remembered: count,
+      chooser: labels.includes("Choose a workspace"),
+      subdomainInput: !!document.querySelector('input[name="subdomain"]'),
+      alpha: labels.includes("Alpha"),
+      bravo: labels.includes("Bravo"),
+      menu: !!document.querySelector('[role="menu"]'),
+      links: document.querySelectorAll("a[href]").length,
+      account: !!document.querySelector('[aria-label="Account"]'),
+      dialog: !!document.querySelector('[role="dialog"]'),
+    };
+  });
+  console.log("Workspace state", JSON.stringify(summary));
 }
