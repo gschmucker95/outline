@@ -32,6 +32,7 @@ import { loadPublicShare } from "@server/commands/shareLoader";
 import {
   getWorkspaceRedirectUrl,
   getWorkspaceRenderOptions,
+  showRememberedWorkspaces,
 } from "./workspace";
 import type { AppRouterContext } from "@server/types";
 
@@ -467,6 +468,10 @@ router.get("{/*path}", async (ctx, next) => {
   }
 
   const team = await getTeamFromContext(ctx);
+  if (!team && (await showRememberedWorkspaces(ctx))) {
+    return;
+  }
+
   const redirectUrl = await getWorkspaceRedirectUrl(ctx, team);
   if (redirectUrl) {
     ctx.redirect(redirectUrl);

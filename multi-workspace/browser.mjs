@@ -104,8 +104,11 @@ try {
   await page.waitForURL(alpha + "/");
   await login(alpha);
 
-  step = "open second workspace";
-  await page.goto(bravo);
+  step = "open second workspace from the entry page";
+  await page.goto(app);
+  await input.fill("bravo");
+  await input.press("Enter");
+  await page.waitForURL(bravo + "/");
   await login(bravo);
 
   step = "check the workspace chooser";
@@ -113,19 +116,9 @@ try {
   const links = page.locator("a[href]");
   const alphaLink = links.filter({ hasText: "Alpha" }).first();
   const bravoLink = links.filter({ hasText: "Bravo" }).first();
-  const chooserWorks = await Promise.all([
-    alphaLink.waitFor({ timeout: 10000 }),
-    bravoLink.waitFor({ timeout: 10000 }),
-  ]).then(() => true, () => false);
-  if (chooserWorks) {
-    step = "follow the link to Alpha";
-    await alphaLink.click();
-  } else {
-    // Exercise the menu independently, but fail the run if the chooser failed.
-    console.error("Missing chooser links. Testing the account menu separately.");
-    await reportPage();
-    await page.goto(alpha);
-  }
+  await Promise.all([alphaLink.waitFor(), bravoLink.waitFor()]);
+  step = "follow the link to Alpha";
+  await alphaLink.click();
 
   step = "load the signed-in Alpha workspace";
   await page.waitForURL((u) => u.origin === alpha && u.pathname !== "/");
@@ -141,10 +134,6 @@ try {
   await page.waitForURL((u) => u.origin === bravo && u.pathname !== "/");
   await account.waitFor();
   console.log("OK. Browser workspace switch via account menu.");
-  if (!chooserWorks) {
-    step = "list both workspaces on the entry page";
-    throw new Error("Missing chooser");
-  }
   console.log("OK. Browser chooser and workspace links.");
 } catch {
   await reportPage().catch(() => undefined);

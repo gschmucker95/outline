@@ -31,7 +31,6 @@ import {
 } from "~/hooks/useLastVisitedPath";
 import useQuery from "~/hooks/useQuery";
 import useStores from "~/hooks/useStores";
-import { useWorkspaceSessions } from "~/hooks/useWorkspaceSessions";
 import Desktop from "~/utils/Desktop";
 import isCloudHosted from "~/utils/isCloudHosted";
 import { detectLanguage } from "~/utils/language";
@@ -68,7 +67,6 @@ function Login({ children, onBack }: Props) {
   const user = useCurrentUser({ rejectOnEmpty: false });
   const { auth } = useStores();
   const { config } = auth;
-  const sessions = useWorkspaceSessions();
   const [error, setError] = React.useState(null);
   const [emailLinkSentTo, setEmailLinkSentTo] = React.useState("");
   const isCreate = location.pathname === "/create";
@@ -243,23 +241,6 @@ function Login({ children, onBack }: Props) {
 
         <Centered as="form" onSubmit={handleGoSubdomain}>
           <Heading centered>{t("Choose workspace")}</Heading>
-          {config.requiresWorkspace &&
-            Object.entries(sessions).map(([id, session]) => {
-              // Cookie metadata is a hint, never a trusted navigation target.
-              // Reconstruct the origin on our own domain with the correct port.
-              const label = session.url && parseDomain(session.url).teamSubdomain;
-              if (!/^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/.test(label)) {
-                return null;
-              }
-
-              const target = new URL(env.URL);
-              target.hostname = `${label}.${getBaseDomain()}`;
-              return (
-                <WorkspaceLink href={target.href} key={id}>
-                  {session.name}
-                </WorkspaceLink>
-              );
-            })}
           <Note>
             {t(
               "This login method requires choosing your workspace to continue"
@@ -464,23 +445,6 @@ const Form = styled.form`
 
 const StyledHeading = styled(Heading)`
   margin: 0;
-`;
-
-const WorkspaceLink = styled.a`
-  display: block;
-  width: 100%;
-  margin: 4px 0;
-  padding: 10px 12px;
-  border-radius: 6px;
-  color: ${s("text")};
-  background: ${s("listItemHoverBackground")};
-  font-weight: 500;
-  overflow-wrap: anywhere;
-
-  &:hover,
-  &:focus-visible {
-    text-decoration: underline;
-  }
 `;
 
 const Domain = styled.div`
