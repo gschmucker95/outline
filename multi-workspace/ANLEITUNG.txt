@@ -32,7 +32,7 @@ Zwei Wege zum ersten Test
 
    http://app.outline.localhost:3010 öffnen. Den Workspace Alpha einrichten
    und als Testkonto z. B. admin@example.com verwenden. Nach dem Wechsel zu
-   http://alpha.outline.localhost:3010 im Menü oben links „Neuer Workspace“
+   http://alpha.outline.localhost:3010 im Menü oben links „Neuer Arbeitsbereich“
    wählen und Bravo erstellen. Zum Wechsel entweder das gleiche Menü oder
    erneut http://app.outline.localhost:3010 öffnen.
 
@@ -101,14 +101,27 @@ Umfang und Grenzen
 ENABLE_MULTI_WORKSPACE ist standardmäßig false. Der Teststack aktiviert
 die Option für einen gemeinsamen Outline-Server unter app.outline.localhost
 und je eine Subdomain pro Workspace. Die Erstinstallation bleibt auf app
-beschränkt. Zusätzliche Workspaces erstellen nur Administratoren. Die Option
-aktiviert weder Cloud-Lizenzfunktionen noch das Löschen ganzer Workspaces.
+beschränkt. Standardmäßig erstellen nur Administratoren weitere Workspaces.
+Unter Einstellungen → Arbeitsbereich → Sicherheit können sie diese Möglichkeit
+auch für Editoren freigeben und die Einladungspflicht für SSO aktivieren.
+Die API-Schlüsselübersicht ist auf den eigenen Arbeitsbereich begrenzt.
+
+Unter Einstellungen → Arbeitsbereich → Allgemein kann ein Admin die Subdomain
+eines weiteren Workspace ändern. DNS bzw. die Hosts-Datei müssen die neue
+Adresse auflösen. Der Hauptarbeitsbereich ist mit PROTECT_DEFAULT_WORKSPACE=true
+geschützt. Für einen Löschtest ENABLE_WORKSPACE_DELETION=true in der Datei
+multi-workspace/.env ergänzen und den Container neu erstellen. Anschließend auf
+der richtigen Subdomain unter Allgemein → Achtung → Workspace löschen den
+Code anfordern und die Löschung innerhalb von zehn Minuten mit dem
+achtstelligen Code aus Mailpit bestätigen. Der
+letzte aktive Workspace kann nicht gelöscht werden. Nur Testdaten verwenden.
+Lizenzabhängige Funktionen bleiben unverändert.
 Das lokale Image wird aus diesem Branch mit multi-workspace/Dockerfile gebaut.
 Der normale Dockerfile im Projektstamm verwendet dagegen ein externes Basisimage.
 
 Nur mit Testdaten und auf einem vertrauenswürdigen Rechner betreiben.
 Es wird HTTP verwendet. Alle lokalen Benutzer mit Zugriff auf Mailpit können
-Anmeldelinks lesen. Ports nicht öffentlich oder im LAN freigeben. Die Datenbank
+Anmeldelinks und Löschcodes lesen. Ports nicht öffentlich oder im LAN freigeben. Die Datenbank
 und Dienste sind gemeinsam. Dieser Versuch ist keine geprüfte Mandantentrennung.
 Keine Produktivdatenbank anbinden. Den Schalter nach Anlage mehrerer Workspaces
 nicht auf derselben Datenbank deaktivieren. Die Standardversion würde wieder

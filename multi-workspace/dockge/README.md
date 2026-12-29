@@ -2,17 +2,54 @@
 
 Ein Outline-Server, eine PostgreSQL-Datenbank und je eine Subdomain pro Workspace. Das Testimage für Linux/amd64 basiert auf Outline 1.14.1 mit Änderungen im Branch [multi-workspace](https://github.com/gschmucker95/outline/tree/multi-workspace). Es gilt die [Business Source License 1.1](../../LICENSE). Im Container liegt sie unter `/opt/outline/LICENSE`.
 
-**Nur für einen frischen Test mit Beispieldaten.** Der Stack ist für zwei Hosts ausgelegt. Auf dem einen laufen Dockge und Outline, auf dem anderen läuft Nginx Proxy Manager (NPM). Alle Workspaces teilen sich Dienste, Administratoren der Infrastruktur und Backups. Keine produktive Datenbank anbinden. Vor dem ersten Aufruf den Zugriff bei NPM auf die eigene IP oder das VPN beschränken. Der erste Besucher kann den ersten Administrator anlegen. Diese Einschränkung für den Test beibehalten.
+**Testversion für eine getrennte Umgebung mit Beispieldaten oder einer isolierten Datenkopie.** Der Stack ist für zwei Hosts ausgelegt. Auf dem einen laufen Dockge und Outline, auf dem anderen läuft Nginx Proxy Manager (NPM). Alle Workspaces teilen sich Dienste, Administratoren der Infrastruktur und Backups. Keine produktive Datenbank anbinden. Vor dem ersten Aufruf den Zugriff bei NPM auf die eigene IP oder das VPN beschränken. Der erste Besucher kann den ersten Administrator anlegen. Diese Einschränkung für den Test beibehalten.
 
-[Testlauf der Version 1.14.1-mw.2](https://github.com/gschmucker95/outline/actions/runs/52530365859) · [Quellstand des Images](https://github.com/gschmucker95/outline/tree/e3bd24161da211aad34531353a2c352a77623528)
+[Testlauf der Version 1.14.1-mw.3](https://github.com/gschmucker95/outline/actions/runs/52540498213) · [Quellstand des Images](https://github.com/gschmucker95/outline/tree/b6f198d3cb518201307859c804ff5dbef48a5d27)
 
 Geprüfter Registry-Digest für Linux/amd64
 
 ```text
-ghcr.io/gschmucker95/outline-multi-workspace@sha256:ddb9c1b82042c7d13cc1e8257e1f4c3bfa8c38cf0bdabbde533c645eb58d2a91
+ghcr.io/gschmucker95/outline-multi-workspace@sha256:db186c93d6b1905b6677293e5d3b5f93b547b2d0efb5a3dbdddb8ae93c4788f9
 ```
 
-Der automatisierte Test richtet mit demselben Image zunächst eine einzelne Instanz mit deaktiviertem Multi-Workspace-Modus ein. Er prüft die anschließende Umstellung mit PostgreSQL, E-Mail-Anmeldung, einem veröffentlichten Dokument, einem zweiten Workspace sowie Neustarts. Datenbanken älterer Versionen und externe Anmeldeanbieter sind separat zu prüfen.
+Der automatisierte Test richtet mit demselben Image zunächst eine einzelne Instanz mit deaktiviertem Multi-Workspace-Modus ein. Er prüft die anschließende Umstellung mit PostgreSQL, E-Mail-Anmeldung, einem veröffentlichten Dokument, weiteren Arbeitsbereichen und Neustarts. Er testet auch Subdomainwechsel mit Sitzungsübernahme, alte Lesezeichen, das Speichern der Einladungspflicht und der Erstellungsrechte und die bestätigte Löschung eines isolierten Testarbeitsbereichs. Datenbanken älterer Versionen und externe Anmeldeanbieter sind separat zu prüfen.
+
+## Upgrade von mw.1 oder mw.2 und Verwaltung in mw.3
+
+**Bei einer laufenden Multi-Workspace-Installation** zunächst Datenbank, Anhänge, Schlüssel und Konfiguration sichern. Im bestehenden Dockge-Stack nur das Image auf `ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.3` umstellen und die folgenden Optionen prüfen. Die bestehende URL, den Port, das Proxy-Ziel und die Volumes beibehalten. Das Setup-Skript ist ausschließlich für Neuinstallationen vorgesehen. Eine bereits verifizierte Migration bleibt mit `MIGRATE_EXISTING_WORKSPACE=false` abgeschlossen.
+
+```dotenv
+ENABLE_WORKSPACE_DELETION=false
+PROTECT_DEFAULT_WORKSPACE=true
+```
+
+Der aktualisierte [Dockge-Stack](compose.yaml) übergibt beide Werte an den Container. Im älteren Stack mit einzeln definierten Umgebungsvariablen unter `environment` ergänzen, sofern der Dienst seine Werte nicht bereits über `env_file` erhält.
+
+```yaml
+      ENABLE_WORKSPACE_DELETION: "${ENABLE_WORKSPACE_DELETION:-false}"
+      PROTECT_DEFAULT_WORKSPACE: "${PROTECT_DEFAULT_WORKSPACE:-true}"
+```
+
+Nach dem Laden des Images den Outline-Container in Dockge neu erstellen. Änderungen an der Umgebung erfordern ebenfalls eine Neuerstellung. Eine einmalige Kennzeichnung schützt die ursprüngliche Installation. Bei migrierten Daten gilt die vorhandene Migrationsmarkierung. Bei einem älteren Multi-Workspace-Bestand ohne Markierung wird beim regulären Start der älteste aktive Arbeitsbereich gekennzeichnet. Bei Neuinstallationen gilt der zuerst eingerichtete Arbeitsbereich als Hauptarbeitsbereich.
+
+| Funktion | Bedienung und Grenzen |
+| --- | --- |
+| Subdomain ändern | Als Admin im betreffenden Arbeitsbereich unter **Einstellungen → Arbeitsbereich → Allgemein** die Subdomain eintragen und speichern. 2 bis 32 Kleinbuchstaben, Ziffern und innere Bindestriche sind erlaubt. Vorher DNS, NPM und Zertifikat prüfen. Belegte Adressen, reservierte Namen und gespeicherte frühere Adressen sind gesperrt. Der Browser wechselt zur neuen Adresse. Bestehende Seitenlinks werden weitergeleitet, solange auch die alte Adresse über DNS und NPM erreichbar bleibt. Integrationen und API-Adressen separat aktualisieren. |
+| Arbeitsbereiche erstellen | Unter **Einstellungen → Arbeitsbereich → Sicherheit** kann ein Admin unter **Arbeitsbereich erstellen** auch Editoren die Erstellung neuer Arbeitsbereiche erlauben. Die bisherige Beschränkung auf Admins bleibt nach dem Upgrade erhalten, bis sie ausdrücklich geändert wird. Ersteller werden im neuen Arbeitsbereich Admin. Betrachter und Gäste erhalten dieses Recht nicht. |
+| Einladung vor SSO-Anmeldung | In **Sicherheit** die Option **Einladungen erforderlich** aktivieren. Vor der ersten Kontoerstellung über SSO muss eine Einladung vorliegen. Bereits vorhandene Konten bleiben bestehen. Beim Erstellen neuer Arbeitsbereiche bleiben deaktivierte Anmeldeanbieter deaktiviert. |
+| API-Schlüssel | Unter **Einstellungen → Entwickler → API Schlüssel** sehen Admins die Schlüsselübersicht ihres Arbeitsbereichs und können Schlüssel widerrufen. Bestehende geheime Schlüsselwerte bleiben verborgen. |
+| Anmeldung | Der Zurück-Link einer Workspace-Anmeldeseite führt zur eigenen Installation. Bei OAuth-Anfragen kann der Arbeitsbereich ausgewählt werden. Die Auswahl im Browser zeigt gemerkte Arbeitsbereiche und ist kein globales Admin-Verzeichnis. |
+
+### Einen Testarbeitsbereich löschen
+
+1. Im Stack `ENABLE_WORKSPACE_DELETION=true` aktivieren und den Outline-Container neu erstellen. `PROTECT_DEFAULT_WORKSPACE=true` beibehalten. Der Löschvorgang erfordert eine angemeldete Admin-Sitzung und funktionierende E-Mail-Zustellung. Für den Teststack landen Bestätigungscodes in Mailpit.
+2. Auf der Subdomain des zu löschenden Arbeitsbereichs unter **Einstellungen → Arbeitsbereich → Allgemein** unten im Abschnitt **Achtung** auf **Workspace löschen** und dann auf **Weiter** klicken. Name und Adresse auch in der Bestätigungsmail prüfen.
+3. Den achtstelligen Code innerhalb von zehn Minuten eingeben. Nur der zuletzt angeforderte Code für dieses Konto und diesen Arbeitsbereich ist gültig. Die Sitzung für den gelöschten Arbeitsbereich endet. Der Arbeitsbereich ist sofort nicht mehr zugänglich. Nach mehr als 30 Tagen plant der [Hintergrunddienst](../../server/queues/tasks/CleanupDeletedTeamsTask.ts) die endgültige Löschung ein. Es gibt hier keine Wiederherstellungsschaltfläche. Getrennte Sicherungen bleiben erforderlich.
+4. Zum Abschalten die Option wieder auf `false` setzen und den Container neu erstellen.
+
+Der letzte aktive Arbeitsbereich bleibt immer vor Löschung geschützt. `PROTECT_DEFAULT_WORKSPACE=true` blockiert zusätzlich das Umbenennen der Subdomain und das Löschen des Hauptarbeitsbereichs. Während `MIGRATE_EXISTING_WORKSPACE=true` gelten beide Sperren für den Hauptarbeitsbereich unabhängig von der Schutzoption.
+
+Diese Änderungen betreffen den selbst gehosteten Mehrfachbetrieb. Sie ändern weder Abrechnung noch Lizenzprüfungen, Audit-Protokoll, Gruppensynchronisation oder tarifabhängige Sitzungs- und Freigabeoptionen. Die Arbeitsbereiche teilen weiterhin Datenbank, Speicher und Administration der Infrastruktur. Ein echter SSO-Anbieter und die eigene Produktionsumgebung sind nicht Teil des automatisierten Tests.
 
 ## Bestehende Einzelinstanz umstellen
 
@@ -27,7 +64,7 @@ Der automatisierte Test richtet mit demselben Image zunächst eine einzelne Inst
 
 ### Konfiguration im bestehenden Dockge-Stack
 
-Im bisherigen Outline-Dienst das Image auf `ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.2` ändern. Die folgenden Werte in der vom Dienst geladenen Umgebungsdatei setzen. `wiki.example.org` steht für die bisherige eigene Domain. Die private IP des Backends gehört ausschließlich in die Netzwerkkonfiguration.
+Im bisherigen Outline-Dienst das Image auf `ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.3` ändern. Die folgenden Werte in der vom Dienst geladenen Umgebungsdatei setzen. `wiki.example.org` steht für die bisherige eigene Domain. Die private IP des Backends gehört ausschließlich in die Netzwerkkonfiguration.
 
 ```dotenv
 URL=https://wiki.example.org
@@ -66,7 +103,7 @@ Die Umstellung findet nach den regulären Outline-Datenbankmigrationen statt. Si
 
 Für einen Rückweg alle neuen Dienste anhalten und den gesicherten Stand aus Datenbank, Speicher, Umgebungsdatei und bisherigem Image gemeinsam wiederherstellen. Das Deaktivieren des Migrationsschalters setzt die Datenbank nicht zurück. Spätere Änderungen müssen bei einer Wiederherstellung separat berücksichtigt werden.
 
-[Outline Docker und Datenbankmigrationen](https://docs.getoutline.com/s/hosting/doc/docker-7pfeLP5a8t) · [Umgebungsvariablen in Compose](https://docs.docker.com/compose/how-tos/environment-variables/set-environment-variables/)
+[Outline-Verwaltungsfunktionen](https://docs.getoutline.com/s/guide/doc/governance-8Lapyz6zDq) · [Outline Docker und Datenbankmigrationen](https://docs.getoutline.com/s/hosting/doc/docker-7pfeLP5a8t) · [Umgebungsvariablen in Compose](https://docs.docker.com/compose/how-tos/environment-variables/set-environment-variables/)
 
 ## Neuinstallation mit einer leeren Datenbank
 
@@ -86,12 +123,12 @@ Das Wildcard-Zertifikat `*.wiki.example.org` deckt genau die benötigte Ebene ab
 
 ### 2. Docker-Image beziehen
 
-Der Docker-Host muss mit dem von Dockge verwalteten Docker-Daemon übereinstimmen. Das Image wird vor dem Start einmal geladen. Im Stack gibt es keinen Build. Die feste Version lautet `ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.2`.
+Der Docker-Host muss mit dem von Dockge verwalteten Docker-Daemon übereinstimmen. Das Image wird vor dem Start einmal geladen. Im Stack gibt es keinen Build. Die feste Version lautet `ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.3`.
 
-Zum Laden der Version auf dem Docker-Host genügt bei einem öffentlich verfügbaren Paket der folgende Befehl.
+Beim Test ließ sich dieses Image auf einem weiteren Runner ohne Anmeldung herunterladen. Auf dem Docker-Host genügt der folgende Befehl.
 
 ```bash
-docker pull ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.2
+docker pull ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.3
 ```
 
 Bei einem privaten Paket auf GitHub im eigenen Konto ein Personal Access Token (classic) mit `read:packages` erstellen. Als Passwort im interaktiven Login eingeben, weder im Stack noch in der Shell-Historie speichern. Als Benutzer den GitHub-Account mit Leserecht verwenden. Dieses Beispiel verwendet ein temporäres Docker-Profil.
@@ -102,7 +139,7 @@ Bei einem privaten Paket auf GitHub im eigenen Konto ein Personal Access Token (
   export DOCKER_CONFIG="$(mktemp -d)"
   trap 'rm -f -- "$DOCKER_CONFIG/config.json"; rmdir "$DOCKER_CONFIG"' EXIT
   docker login ghcr.io --username gschmucker95
-  docker pull ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.2
+  docker pull ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.3
 )
 ```
 
@@ -182,7 +219,7 @@ Keinen zusätzlichen Proxy-Host für Mailpit und keine Portfreigaben für Postgr
 ### 6. Workspaces testen
 
 1. Im Browser `https://app.wiki.example.org` öffnen und Alpha mit einem Testnamen und `admin@example.com` einrichten.
-2. Nach dem Wechsel zu Alpha oben links das Kontomenü öffnen und über **Neuer Workspace** den Workspace Bravo erstellen. Im Menü zwischen beiden wechseln.
+2. Nach dem Wechsel zu Alpha oben links das Kontomenü öffnen und über **Neuer Arbeitsbereich** den Workspace Bravo erstellen. Im Menü zwischen beiden wechseln.
 3. Die Startseite erneut öffnen. Sie zeigt die in diesem Browser gemerkten Workspaces. In einem neuen Browser nur `alpha` oder `bravo` eingeben. Die tatsächlich erzeugte Subdomain kann bei reservierten oder belegten Bezeichnungen vom Namen abweichen.
 4. Eine Testsammlung in Alpha anlegen und aus Bravo prüfen, dass sie dort nicht geöffnet werden kann.
 
@@ -192,7 +229,7 @@ Mailpit nimmt standardmäßig alle ausgehenden Nachrichten lokal entgegen. Für 
 ssh -N -L 127.0.0.1:18025:127.0.0.1:18025 benutzer@docker-host
 ```
 
-Dann im Browser auf dem PC `http://127.0.0.1:18025` öffnen. Den Anmeldelink im gleichen Browser wie die Anmeldeanfrage öffnen. Jeder, der auf das Testpostfach zugreifen kann, kann die Anmeldelinks lesen.
+Dann im Browser auf dem PC `http://127.0.0.1:18025` öffnen. Den Anmeldelink im gleichen Browser wie die Anmeldeanfrage öffnen. Jeder, der auf das Testpostfach zugreifen kann, kann Anmeldelinks und Löschcodes lesen.
 
 ## Betrieb und Fehlersuche
 
