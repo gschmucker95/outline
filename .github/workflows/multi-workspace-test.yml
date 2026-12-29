@@ -1,0 +1,37 @@
+name: Multi-workspace Docker test
+
+on:
+  push:
+    branches: [multi-workspace]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: outline-multi-workspace-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compose:
+    if: github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out test branch
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build and start local stack
+        run: bash multi-workspace/start.sh
+      - name: Check setup and workspace separation
+        run: bash multi-workspace/check.sh --init
+      - name: Check restart with existing data
+        run: |
+          cd multi-workspace
+          docker compose --env-file .env restart outline
+          docker compose --env-file .env up --detach --wait --wait-timeout 300
+          bash check.sh
+      - name: Stop temporary stack
+        if: always() && hashFiles('multi-workspace/.env') != ''
+        working-directory: multi-workspace
+        run: docker compose --env-file .env down --volumes
