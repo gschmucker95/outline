@@ -47,9 +47,17 @@ const page = await browser.newPage({ locale: "en-US", viewport: { width: 1440, h
 page.setDefaultTimeout(20000);
 let step = "start";
 let lastResponse = 0;
+const navigation = [];
+const appErrors = [];
+page.on("pageerror", (error) => appErrors.push(error.name));
 page.on("response", (response) => {
   if (response.request().isNavigationRequest()) {
     lastResponse = response.status();
+    const { pathname } = new URL(response.url());
+    const route = ["/", "/auth/email.callback", "/auth/redirect", "/home"].includes(pathname)
+      ? pathname
+      : "other";
+    navigation.push([route, lastResponse]);
   }
 });
 
@@ -71,8 +79,19 @@ async function login(origin) {
   const link = await findLink(origin, seen);
   step = "sign in on " + origin;
   await page.goto(link, { waitUntil: "commit" });
+  // The local app renders a confirmation form for automated mail clients.
+  // Some browser builds submit it automatically, others show a Continue button.
+  const confirm = page.locator('#redirect-form input[type="submit"]');
+  const account = page.locator('button[aria-label="Account"]').first();
+  await confirm.or(account).first().waitFor();
+  if (await confirm.isVisible()) {
+    step = "confirm local email link on " + origin;
+    await confirm.click();
+    console.log("OK. Confirmed local email link in Chrome.");
+  }
+  step = "render authenticated account on " + origin;
   await page.waitForURL((u) => u.origin === origin && u.pathname !== "/" && !u.pathname.startsWith("/auth/"));
-  await page.locator('[aria-label="Account"]').first().waitFor();
+  await account.waitFor();
   console.log("OK. Browser login on " + origin);
 }
 
@@ -107,6 +126,7 @@ try {
   console.log("OK. Browser chooser, admin action and workspace switch.");
 } catch {
   // Avoid Playwright error messages containing the one-time link or cookies.
+  console.error("Navigation status history", navigation.slice(-12), appErrors.slice(-3));
   console.error("Browser test failed at " + step + " (navigation status " + lastResponse + ")");
   process.exitCode = 1;
 } finally {
