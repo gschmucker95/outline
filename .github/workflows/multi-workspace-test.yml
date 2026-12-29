@@ -1,4 +1,4 @@
-name: Multi-workspace Docker test
+name: Multi-workspace Docker test and image
 
 on:
   push:
@@ -31,14 +31,116 @@ jobs:
           docker compose --env-file .env restart outline
           docker compose --env-file .env up --detach --wait --wait-timeout 300
           bash check.sh
-      - name: Check browser login and switching after restart
+      - name: Install browser driver in a temporary directory
         run: |
-          testDir="$(mktemp -d)"
-          cp multi-workspace/browser.mjs "$testDir/"
-          cd "$testDir"
+          mkdir -p "$RUNNER_TEMP/outline-browser"
+          cp multi-workspace/browser.mjs "$RUNNER_TEMP/outline-browser/"
+          cd "$RUNNER_TEMP/outline-browser"
           npm install --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.66.1
-          node browser.mjs
-      - name: Stop temporary stack
-        if: always() && hashFiles('multi-workspace/.env') != ''
+      - name: Check browser login and switching after restart
+        run: node "$RUNNER_TEMP/outline-browser/browser.mjs"
+      - name: Test Dockge Compose behind a TLS reverse proxy
+        run: |
+          cd multi-workspace
+          imageId="$(docker compose images -q outline)"
+          bash proxy-ci.sh "$imageId"
+          node "$RUNNER_TEMP/outline-browser/browser.mjs" --proxy
+      - name: Stop temporary stacks
+        if: always()
         working-directory: multi-workspace
-        run: docker compose --env-file .env down --volumes
+        run: |
+          if [ -f .env ]; then docker compose down --volumes; fi
+          docker rm --force outline-mw-tls >/dev/null 2>&1 || true
+          if [ -f dockge/.env ]; then (cd dockge && docker compose down --volumes); fi
+      - name: Export only the tested image with license and checksum
+        if: github.repository == 'gschmucker95/outline'
+        run: |
+          set -euo pipefail
+          imageName="$(cd multi-workspace/dockge && docker compose config --images | grep '^ghcr.io/gschmucker95/outline-multi-workspace:')"
+          test "$(docker image inspect "$imageName" -f '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/export"
+          cp LICENSE "$RUNNER_TEMP/export/"
+          cd "$RUNNER_TEMP/export"
+          printf '%s\n' "$imageName" > image.txt
+          docker image save "$imageName" | gzip -1 > outline-mw-amd64.tar.gz
+          sha256sum outline-mw-amd64.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+      - name: Provide a downloadable image for Docker load
+        if: github.repository == 'gschmucker95/outline'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: outline-mw-amd64
+          path: ${{ runner.temp }}/export/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  publish:
+    needs: compose
+    if: github.repository == 'gschmucker95/outline' && github.ref == 'refs/heads/multi-workspace'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - name: Download the tested Docker image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: outline-mw-amd64
+      - name: Verify the archive and load it without executing it
+        run: |
+          sha256sum --check SHA256SUMS
+          grep -Ex 'ghcr.io/gschmucker95/outline-multi-workspace:[0-9]+\.[0-9]+\.[0-9]+-mw\.[0-9]+' image.txt
+          docker image load --input outline-mw-amd64.tar.gz
+          test "$(docker image inspect "$(cat image.txt)" -f '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+      - name: Publish versioned package on GHCR
+        id: push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          imageName="$(cat image.txt)"
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$imageName" >/dev/null 2>&1; then
+            echo "Version already exists. Increment the version in the Dockge Compose file before the next release."
+            exit 0
+          fi
+          docker push "$imageName"
+          digestRef="$(docker inspect --format '{{index .RepoDigests 0}}' "$imageName")"
+          echo "Published $digestRef"
+          echo "image=$imageName" >> "$GITHUB_OUTPUT"
+          echo "digest=$digestRef" >> "$GITHUB_OUTPUT"
+
+  pull:
+    needs: publish
+    if: needs.publish.outputs.image != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: read
+    steps:
+      - name: Verify a fresh pull and record visibility
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_NAME: ${{ needs.publish.outputs.image }}
+          DIGEST_REF: ${{ needs.publish.outputs.digest }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$(mktemp -d)"
+          if docker manifest inspect "$IMAGE_NAME" >/dev/null 2>&1; then
+            echo "Anonymous manifest available."
+          else
+            echo "Anonymous manifest unavailable. Use an authenticated pull or the archive."
+          fi
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker pull "$IMAGE_NAME"
+          test "$(docker image inspect "$IMAGE_NAME" -f '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+          docker image inspect "$IMAGE_NAME" -f '{{range .RepoDigests}}{{println .}}{{end}}' | grep -Fx "$DIGEST_REF"
+          echo "OK. Verified registry pull $IMAGE_NAME"

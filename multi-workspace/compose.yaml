@@ -5,6 +5,8 @@ services:
     build:
       context: ..
       dockerfile: multi-workspace/Dockerfile
+      args:
+        VCS_REF: "${GITHUB_SHA:-local}"
     init: true
     ports:
       - "127.0.0.1:3010:3010"

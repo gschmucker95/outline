@@ -36,6 +36,9 @@ export default function init(app: Koa = new Koa(), server?: Server) {
     }
 
     app.use(async (ctx, next) => {
+      // Nginx Proxy Manager preserves Host, but may pass a client-supplied
+      // X-Forwarded-Host through. Use the same authority as socket upgrades.
+      delete ctx.req.headers["x-forwarded-host"];
       if (ctx.path !== "/_health" && !isWorkspaceHost(ctx.host, env.URL)) {
         ctx.throw(421, "Invalid workspace host");
       }

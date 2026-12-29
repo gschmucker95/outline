@@ -1,0 +1,103 @@
+# Outline 1.14.1 (BUSL-1.1), modified self-hosted test image.
+# Generate .env with setup.sh before starting this stack.
+services:
+  outline-mw:
+    image: ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.1
+    pull_policy: missing
+    restart: unless-stopped
+    init: true
+    networks:
+      - backend
+      - proxy
+    environment:
+      URL: "https://app.${MW_DOMAIN:?Set MW_DOMAIN in .env}"
+      PORT: "3010"
+      WEB_CONCURRENCY: "1"
+      FORCE_HTTPS: "true"
+      PROXY_HEADERS_TRUSTED: "true"
+      PROXY_MAX_IPS_COUNT: "1"
+      ENABLE_MULTI_WORKSPACE: "true"
+      TELEMETRY: "false"
+      SECRET_KEY: "${MW_SECRET_KEY:?Run setup.sh first}"
+      UTILS_SECRET: "${MW_UTILS_SECRET:?Run setup.sh first}"
+      DATABASE_URL: "postgres://outline:${MW_POSTGRES_PASSWORD:?Run setup.sh first}@postgres:5432/outline"
+      PGSSLMODE: "disable"
+      REDIS_URL: "redis://redis:6379"
+      FILE_STORAGE: "local"
+      FILE_STORAGE_LOCAL_ROOT_DIR: "/var/lib/outline/data"
+      FILE_STORAGE_UPLOAD_MAX_SIZE: "26214400"
+      SMTP_HOST: "${MW_SMTP_HOST:-mailpit}"
+      SMTP_PORT: "${MW_SMTP_PORT:-1025}"
+      SMTP_FROM_EMAIL: "${MW_SMTP_FROM_EMAIL:-outline@example.com}"
+      SMTP_USERNAME: "${MW_SMTP_USERNAME:-}"
+      SMTP_PASSWORD: "${MW_SMTP_PASSWORD:-}"
+      SMTP_SECURE: "${MW_SMTP_SECURE:-false}"
+      SMTP_DISABLE_STARTTLS: "${MW_SMTP_DISABLE_STARTTLS:-true}"
+    volumes:
+      - attachments:/var/lib/outline/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          require('node:http').get({hostname:'127.0.0.1',port:3010,path:'/_health',
+          headers:{Host:new URL(process.env.URL).host,'X-Forwarded-Proto':'https'}},
+          res=>process.exit(res.statusCode===200?0:1)).on('error',()=>process.exit(1))
+      start_period: 90s
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    networks: [backend]
+    environment:
+      POSTGRES_USER: outline
+      POSTGRES_DB: outline
+      POSTGRES_PASSWORD: "${MW_POSTGRES_PASSWORD:?Run setup.sh first}"
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "outline", "-d", "outline"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    networks: [backend]
+    volumes:
+      - queue:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    restart: unless-stopped
+    networks: [backend]
+    ports:
+      - "127.0.0.1:${MW_MAILPIT_PORT:-18025}:8025"
+
+volumes:
+  database:
+  queue:
+  attachments:
+
+networks:
+  backend: {}
+  proxy:
+    external: true
+    name: "${MW_PROXY_NETWORK:-outline-mw-proxy}"

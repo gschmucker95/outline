@@ -6,10 +6,13 @@ if (process.env.GITHUB_ACTIONS !== "true") {
   throw new Error("Run only in the isolated Docker test workflow");
 }
 
-const app = "http://app.outline.localhost:3010";
-const alpha = "http://alpha.outline.localhost:3010";
-const bravo = "http://bravo.outline.localhost:3010";
-const mailpit = "http://127.0.0.1:8025/api/v1";
+const testProxy = process.argv[2] === "--proxy";
+const originFor = (label) =>
+  testProxy ? `https://${label}.wiki.example.test` : `http://${label}.outline.localhost:3010`;
+const app = originFor("app");
+const alpha = originFor("alpha");
+const bravo = originFor("bravo");
+const mailpit = `http://127.0.0.1:${testProxy ? 18025 : 8025}/api/v1`;
 const email = "admin@example.com";
 
 async function messages() {
@@ -42,8 +45,18 @@ async function findLink(origin, seen) {
   throw new Error("Missing test message");
 }
 
-const browser = await chromium.launch({ channel: "chrome", headless: true });
-const page = await browser.newPage({ locale: "en-US", viewport: { width: 1440, height: 900 } });
+const browser = await chromium.launch({
+  channel: "chrome",
+  headless: true,
+  args: testProxy
+    ? ["--no-proxy-server", "--host-resolver-rules=MAP *.wiki.example.test 127.0.0.1"]
+    : [],
+});
+const page = await browser.newPage({
+  locale: "en-US",
+  ignoreHTTPSErrors: testProxy, // CI-only, short-lived, self-signed certificate
+  viewport: { width: 1440, height: 900 },
+});
 page.setDefaultTimeout(20000);
 let step = "start";
 let lastResponse = 0;
@@ -95,7 +108,62 @@ async function login(origin) {
   console.log("OK. Browser login on " + origin);
 }
 
+async function setupBehindProxy() {
+  step = "first-run workspace setup via HTTPS";
+  await page.goto(app);
+  const setup = page.locator('form[action="/api/installation.create"]');
+  await setup.locator('[name="teamName"]').fill("Alpha");
+  await setup.locator('[name="userName"]').fill("Outline Tester");
+  await setup.locator('[name="userEmail"]').fill(email);
+  await setup.locator('button[type="submit"]').click();
+  const account = page.locator('button[aria-label="Account"]').first();
+  step = "redirect to Alpha via HTTPS";
+  await page.waitForURL((u) => u.origin === alpha && !u.pathname.startsWith("/auth/"));
+  await account.waitFor();
+  console.log("OK. HTTPS first-run setup and signed-in Alpha workspace.");
+
+  step = "open new workspace dialog";
+  await page.keyboard.press("Escape");
+  await account.click();
+  await page.getByText(/^New workspace/).first().click();
+  const dialog = page.locator('form').filter({ has: page.locator('input[type="text"]') }).filter({
+    hasText: "Workspace name",
+  }).first();
+  await dialog.locator('input[type="text"]').fill("Bravo");
+  step = "submit new workspace dialog via HTTPS";
+  await dialog.locator('button[type="submit"]').click();
+  await page.waitForURL((u) => u.origin === bravo && !u.pathname.startsWith("/auth/"));
+  await account.waitFor();
+
+  step = "verify secure sessions on both hosts";
+  const cookies = await page.context().cookies();
+  for (const origin of [alpha, bravo]) {
+    const host = new URL(origin).hostname;
+    if (!cookies.some((c) => c.domain === host && c.name === "accessToken" && c.secure && c.httpOnly)) {
+      throw new Error("Missing secure account cookie");
+    }
+  }
+  console.log("OK. Created Bravo in the admin menu and verified secure host cookies.");
+  await page.goto(app);
+  await page.getByRole("link", { name: /Bravo/ }).click();
+  await page.waitForURL((u) => u.origin === bravo && u.pathname !== "/");
+  await account.waitFor();
+  console.log("OK. Signed-in workspace link via HTTPS.");
+
+  // Clear the browser between initial setup and the email flow.
+  await page.goto("about:blank");
+  await page.context().clearCookies();
+  const cdp = await page.context().newCDPSession(page);
+  for (const origin of [alpha, bravo, app]) {
+    await cdp.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
+  }
+  await cdp.detach();
+}
+
 try {
+  if (testProxy) {
+    await setupBehindProxy();
+  }
   step = "choose a workspace in a clean browser";
   await page.goto(app);
   const input = page.locator('input[name="subdomain"]');

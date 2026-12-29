@@ -25,3 +25,5 @@ data/*
 !.yarn/sdks
 
 multi-workspace/.env*
+
+multi-workspace/dockge/.env*

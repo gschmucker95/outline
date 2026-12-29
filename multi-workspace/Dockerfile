@@ -16,6 +16,11 @@ RUN yarn build
 RUN yarn workspaces focus --production && yarn cache clean
 
 FROM node:26.15.1-slim AS runner
+ARG VCS_REF
+LABEL org.opencontainers.image.title="Outline Multi-Workspace (unofficial test build)" \
+      org.opencontainers.image.source="https://github.com/gschmucker95/outline" \
+      org.opencontainers.image.licenses="BUSL-1.1" \
+      org.opencontainers.image.revision="${VCS_REF}"
 WORKDIR /opt/outline
 ENV NODE_ENV=production MALLOC_ARENA_MAX=2 PORT=3010 \
     FILE_STORAGE_LOCAL_ROOT_DIR=/var/lib/outline/data
