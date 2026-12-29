@@ -74,6 +74,9 @@ page.on("requestfailed", (request) => {
 });
 page.on("pageerror", (error) => appErrors.push(error.name));
 page.on("response", (response) => {
+  if (new URL(response.url()).pathname === "/api/teams.update") {
+    console.log("Workspace update response", response.status());
+  }
   if (response.status() === 429) {
     rateLimited = true;
   }
@@ -288,11 +291,23 @@ try {
       document.querySelector("button#saveWorkspaceSubdomain")?.disabled === false, newLabel);
     step = "save workspace address via HTTPS";
     console.log("OK. Editable subdomain, enabled save button, deletion disabled by default.");
+    await save.scrollIntoViewIfNeeded();
+    const geometry = await save.evaluate((button) => {
+      const field = document.getElementById("subdomain").getBoundingClientRect();
+      const bounds = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(bounds.x + bounds.width/2, bounds.y + bounds.height/2);
+      return {
+        separate: field.right <= bounds.left || field.bottom <= bounds.top,
+        clickable: button.contains(hit),
+        element: hit?.tagName,
+      };
+    });
+    console.log("Save control layout", geometry);
     const [updated] = await Promise.all([
       page.waitForResponse((response) =>
         new URL(response.url()).pathname === "/api/teams.update" &&
         response.request().method() === "POST"),
-      save.click(),
+      save.click({ timeout: 10000 }).then(() => console.log("OK. Clicked address save button.")),
     ]);
     console.log("Subdomain update HTTP status", updated.status());
     if (!updated.ok()) {

@@ -17,6 +17,7 @@ import { AvatarVariant } from "~/components/Avatar/Avatar";
 import Button from "~/components/Button";
 import ButtonLink from "~/components/ButtonLink";
 import DefaultCollectionInputSelect from "~/components/DefaultCollectionInputSelect";
+import Flex from "~/components/Flex";
 import Heading from "~/components/Heading";
 import Input from "~/components/Input";
 import type { Option } from "~/components/InputSelect";
@@ -465,34 +466,38 @@ function Details() {
                 )
               }
             >
-              <Input
-                id="subdomain"
-                value={subdomain || ""}
-                onChange={handleSubdomainChange}
-                onBlur={
-                  env.ENABLE_MULTI_WORKSPACE ? undefined : handleSubdomainBlur
-                }
-                disabled={locked || renaming}
-                autoComplete="off"
-                minLength={TeamValidation.minSubdomainLength}
-                maxLength={
-                  usesWorkspaceSubdomains
-                    ? TeamValidation.maxSubdomainLength
-                    : TeamValidation.maxSubdomainSelfHostedLength
-                }
-              />
-              {env.ENABLE_MULTI_WORKSPACE && !locked && (
-                <Button
-                  id="saveWorkspaceSubdomain"
-                  type="button"
-                  onClick={handleRename}
-                  disabled={
-                    renaming || !subdomain || subdomain === team.subdomain
+              <Flex align="center" gap={8} shrink={false}>
+                <Input
+                  id="subdomain"
+                  flex
+                  margin={0}
+                  value={subdomain || ""}
+                  onChange={handleSubdomainChange}
+                  onBlur={
+                    env.ENABLE_MULTI_WORKSPACE ? undefined : handleSubdomainBlur
                   }
-                >
-                  {t("Save")}
-                </Button>
-              )}
+                  disabled={locked || renaming}
+                  autoComplete="off"
+                  minLength={TeamValidation.minSubdomainLength}
+                  maxLength={
+                    usesWorkspaceSubdomains
+                      ? TeamValidation.maxSubdomainLength
+                      : TeamValidation.maxSubdomainSelfHostedLength
+                  }
+                />
+                {env.ENABLE_MULTI_WORKSPACE && !locked && (
+                  <Button
+                    id="saveWorkspaceSubdomain"
+                    type="button"
+                    onClick={handleRename}
+                    disabled={
+                      renaming || !subdomain || subdomain === team.subdomain
+                    }
+                  >
+                    {t("Save")}
+                  </Button>
+                )}
+              </Flex>
             </SettingRow>
             <SettingRow
               label={t("Start view")}
