@@ -69,6 +69,17 @@ export class Environment {
     environment.ENABLE_MULTI_WORKSPACE ?? "false"
   );
 
+  /** Explicitly opt in to converting an existing self-hosted team on startup. */
+  @IsBoolean()
+  public MIGRATE_EXISTING_WORKSPACE =
+    environment.MIGRATE_EXISTING_WORKSPACE === "true";
+
+  /** Target DNS label for the one-time conversion. No implicit rename. */
+  @IsOptional()
+  public DEFAULT_WORKSPACE_SUBDOMAIN = this.toOptionalString(
+    environment.DEFAULT_WORKSPACE_SUBDOMAIN
+  );
+
   /** Whether workspace URLs and the session chooser use subdomains. */
   public get usesWorkspaceSubdomains() {
     return this.isCloudHosted || this.ENABLE_MULTI_WORKSPACE;

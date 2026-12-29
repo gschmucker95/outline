@@ -39,6 +39,12 @@ export function getBaseDomain() {
   const normalEnvUrl = normalizeUrl(env.URL);
   const tokens = normalEnvUrl.split(".");
 
+  // A self-hosted origin without the legacy app. prefix is the entire base.
+  // In particular, never widen a cookie to the parent of a reserved label.
+  if (usesBareWorkspaceDomain()) {
+    return normalEnvUrl;
+  }
+
   // remove reserved subdomains like "app"
   // from the env URL to form the base domain
   return tokens.length > 1 && RESERVED_SUBDOMAINS.includes(tokens[0])
@@ -75,14 +81,34 @@ export function parseDomain(url: string): Domain {
   // we consider anything in front of the baseUrl to be the subdomain
   const subdomain =
     host === baseDomain ? "" : host.substring(0, host.length - suffix.length);
-  const isReservedSubdomain = RESERVED_SUBDOMAINS.includes(subdomain);
-
   return {
-    teamSubdomain: isReservedSubdomain ? "" : subdomain,
+    teamSubdomain: isReservedSubdomain(subdomain) ? "" : subdomain,
     host,
     port,
     custom: false,
   };
+}
+
+/**
+ * Check whether a label is reserved for the installation. Only a bare
+ * self-hosted entry point can have a workspace called app.
+ *
+ * @param label the workspace label to check.
+ * @returns whether this label is unavailable.
+ */
+export function isReservedSubdomain(label: string) {
+  if (label === "app" && usesBareWorkspaceDomain()) {
+    return false;
+  }
+  return RESERVED_SUBDOMAINS.includes(label);
+}
+
+function usesBareWorkspaceDomain() {
+  // Shared configuration is a string in Node and a boolean in the browser.
+  return (
+    [true, "true", "1"].includes(env.ENABLE_MULTI_WORKSPACE) &&
+    !normalizeUrl(env.URL).startsWith("app.")
+  );
 }
 
 export function getCookieDomain(domain: string, isCloudHosted: boolean) {

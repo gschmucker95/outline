@@ -51,6 +51,7 @@ tmpFile="$(mktemp .env.XXXXXXXX)"
 trap 'rm -f -- "$tmpFile"' EXIT
 {
   printf 'MW_DOMAIN=%s\nMW_BIND_IP=%s\nMW_BIND_PORT=%s\nMW_MAILPIT_PORT=18025\n' "$domainName" "$bindIp" "$bindPort"
+  printf '%s\n' 'ENABLE_MULTI_WORKSPACE=true' 'MIGRATE_EXISTING_WORKSPACE=false' 'DEFAULT_WORKSPACE_SUBDOMAIN='
   for secretName in MW_SECRET_KEY MW_UTILS_SECRET MW_POSTGRES_PASSWORD; do
     secretValue="$(openssl rand -hex 32)"
     printf '%s=%s\n' "$secretName" "$secretValue"

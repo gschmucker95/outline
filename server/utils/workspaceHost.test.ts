@@ -4,6 +4,18 @@ const appUrl = "http://app.outline.localhost:3010";
 const alpha = "alpha.outline.localhost:3010";
 
 describe("local workspace hosts", () => {
+  it("supports app as a workspace below a bare installation URL", () => {
+    const root = "https://wiki.example.test";
+    expect(isWorkspaceHost("wiki.example.test", root)).toBe(true);
+    expect(isWorkspaceHost("app.wiki.example.test", root)).toBe(true);
+    expect(isWorkspaceHost("sibling.example.test", root)).toBe(false);
+    expect(isWorkspaceHost("other.app.wiki.example.test", root)).toBe(false);
+    expect(isWorkspaceHost("app.wiki.example.test:3010", root)).toBe(false);
+    expect(
+      isWorkspaceSocket("app.wiki.example.test", "https://app.wiki.example.test", root)
+    ).toBe(true);
+  });
+
   it("allows the entry point, one DNS label and a fixed port", () => {
     expect(isWorkspaceHost("app.outline.localhost:3010", appUrl)).toBe(true);
     expect(isWorkspaceHost(alpha, appUrl)).toBe(true);

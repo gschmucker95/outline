@@ -5,6 +5,10 @@ import { isEmpty } from "es-toolkit/compat";
 import { toError, errToString } from "@shared/utils/error";
 import { Second } from "@shared/utils/time";
 import { sleep } from "@shared/utils/timers";
+import {
+  migrateExistingWorkspace,
+  workspaceMigrationTarget,
+} from "@server/commands/migrateExistingWorkspace";
 import env from "@server/env";
 import Logger from "@server/logging/Logger";
 import AuthenticationProvider from "@server/models/AuthenticationProvider";
@@ -25,6 +29,7 @@ import { ShutdownHelper } from "@server/utils/ShutdownHelper";
 async function checkPendingMigrations() {
   let lock: Transaction | undefined;
   try {
+    const target = workspaceMigrationTarget(!!getArg("no-migrate"));
     lock = await acquireMigrationsLock();
 
     const pending = await migrations.pending();
@@ -43,6 +48,9 @@ async function checkPendingMigrations() {
       }
     }
     await checkDataMigrations();
+    if (target && !ShutdownHelper.isShuttingDown) {
+      await migrateExistingWorkspace(target);
+    }
   } catch (err) {
     const message = errToString(err);
     const error = toError(err);

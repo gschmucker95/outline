@@ -35,6 +35,7 @@ import type { Plan, TeamPreferences } from "@shared/types";
 import { PlanFeature, TeamPreference, UserRole } from "@shared/types";
 import {
   getBaseDomain,
+  isReservedSubdomain,
   parseDomain,
   RESERVED_SUBDOMAINS,
 } from "@shared/utils/domains";
@@ -65,6 +66,7 @@ import { SkipChangeset } from "./decorators/Changeset";
  */
 export enum TeamFlag {
   MarkedSafe = "markedSafe",
+  MultiWorkspaceMigrated = "multiWorkspaceMigrated",
 }
 
 const avatarRedirectPattern = new RegExp(attachmentRedirectRegex.source, "i");
@@ -120,7 +122,7 @@ class Team extends ParanoidModel<
     msg: "Must be only alphanumeric and dashes",
   })
   @NotIn({
-    args: [RESERVED_SUBDOMAINS],
+    args: [RESERVED_SUBDOMAINS.filter(isReservedSubdomain)],
     msg: "You chose a restricted word, please try another.",
   })
   @Column(DataType.STRING)

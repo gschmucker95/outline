@@ -1,12 +1,14 @@
 import { escape } from "es-toolkit/compat";
+import { Op } from "sequelize";
 import { TeamPreference } from "@shared/types";
 import {
   getBaseDomain,
+  isReservedSubdomain,
   parseDomain,
-  RESERVED_SUBDOMAINS,
 } from "@shared/utils/domains";
 import env from "@server/env";
-import { Integration, type Team } from "@server/models";
+import { Integration } from "@server/models";
+import Team, { TeamFlag } from "@server/models/Team";
 import { getSessionRedirectUrl } from "@server/utils/authentication";
 import { SessionsCookieHelper } from "@server/utils/SessionsCookieHelper";
 import { isWorkspaceHost } from "@server/utils/workspaceHost";
@@ -34,7 +36,7 @@ export async function showRememberedWorkspaces(ctx: AppContext) {
     const label = ctx.query.subdomain.trim().toLowerCase();
     if (
       !/^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/.test(label) ||
-      RESERVED_SUBDOMAINS.includes(label)
+      isReservedSubdomain(label)
     ) {
       ctx.redirect("/");
       return true;
@@ -137,6 +139,26 @@ export async function getWorkspaceRedirectUrl(
 
   if (team) {
     return;
+  }
+
+  // Old single-instance bookmarks belong to the migrated workspace, even if
+  // the browser happens to have an active session in a different workspace.
+  if (
+    env.ENABLE_MULTI_WORKSPACE &&
+    ctx.host === new URL(env.URL).host &&
+    /^\/(doc|collection)\//.test(ctx.path)
+  ) {
+    const original = await Team.findOne({
+      where: {
+        flags: { [Op.contains]: { [TeamFlag.MultiWorkspaceMigrated]: 1 } },
+      },
+    });
+    if (original?.subdomain && !original.isSuspended && !original.domain) {
+      const target = new URL(original.url);
+      target.pathname = ctx.path;
+      target.search = ctx.search;
+      return target.toString();
+    }
   }
 
   const teams = await SessionsCookieHelper.reconcile(ctx);

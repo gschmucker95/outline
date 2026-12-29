@@ -2,20 +2,22 @@
 # Generate .env with setup.sh before starting this stack.
 services:
   outline-mw:
-    image: ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.1
+    image: ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.2
     pull_policy: missing
     restart: unless-stopped
     init: true
     ports:
       - "${MW_BIND_IP:?Set private IPv4 of the Docker host}:${MW_BIND_PORT:-3010}:3010"
     environment:
-      URL: "https://app.${MW_DOMAIN:?Set MW_DOMAIN in .env}"
+      URL: "${URL:-https://app.${MW_DOMAIN:?Set URL or MW_DOMAIN in .env}}"
       PORT: "3010"
       WEB_CONCURRENCY: "1"
       FORCE_HTTPS: "true"
       PROXY_HEADERS_TRUSTED: "true"
       PROXY_MAX_IPS_COUNT: "1"
-      ENABLE_MULTI_WORKSPACE: "true"
+      ENABLE_MULTI_WORKSPACE: "${ENABLE_MULTI_WORKSPACE:-true}"
+      MIGRATE_EXISTING_WORKSPACE: "${MIGRATE_EXISTING_WORKSPACE:-false}"
+      DEFAULT_WORKSPACE_SUBDOMAIN: "${DEFAULT_WORKSPACE_SUBDOMAIN:-}"
       TELEMETRY: "false"
       SECRET_KEY: "${MW_SECRET_KEY:?Run setup.sh first}"
       UTILS_SECRET: "${MW_UTILS_SECRET:?Run setup.sh first}"

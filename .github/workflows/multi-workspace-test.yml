@@ -39,6 +39,8 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.66.1
       - name: Check browser login and switching after restart
         run: node "$RUNNER_TEMP/outline-browser/browser.mjs"
+      - name: Check migration of an existing single workspace
+        run: bash multi-workspace/migration-ci.sh
       - name: Test Dockge Compose behind a TLS reverse proxy
         run: |
           cd multi-workspace
