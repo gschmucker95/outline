@@ -3,7 +3,11 @@
 set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/dockge"
-bash setup.sh wiki.example.test
+# Only the reverse proxy joins this network. It reaches the published port
+# at a private host address and has no access to the Compose network.
+docker network create --driver bridge outline-external-proxy >/dev/null
+bindIp="$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' outline-external-proxy)"
+bash setup.sh wiki.example.test "$bindIp" 3010
 imageName="$(docker compose config --images | grep '^ghcr.io/gschmucker95/outline-multi-workspace:')"
 docker image tag "$1" "$imageName"
 docker compose up --detach --wait --wait-timeout 300
@@ -27,14 +31,14 @@ server {
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
     proxy_http_version 1.1;
-    proxy_pass http://outline-mw:3010;
+    proxy_pass http://docker-host.test:3010;
   }
 }
 NGINX
-docker run --name outline-mw-tls -d --network outline-mw-proxy \
+docker run --name outline-mw-tls -d --network outline-external-proxy --add-host "docker-host.test:$bindIp" \
   -v "$certDir:/tls:ro" -v "$certDir/test.conf:/etc/nginx/conf.d/default.conf:ro" \
   -p 127.0.0.1:443:443 nginx:1.28-alpine >/dev/null
 curl --silent --show-error --fail --retry 8 --retry-connrefused --retry-delay 1 \
   --noproxy '*' --cacert "$certDir/cert.pem" --resolve app.wiki.example.test:443:127.0.0.1 \
   https://app.wiki.example.test/_health -o /dev/null
-echo 'OK. HTTPS health check via private proxy network.'
+echo 'OK. HTTPS health check via published private host port.'

@@ -163,6 +163,10 @@ async function setupBehindProxy() {
 try {
   if (testProxy) {
     await setupBehindProxy();
+    // Both cold browser sessions load the entire app from the same IP in
+    // seconds. Give the default 60-second request budget time to reset.
+    console.log("OK. Waiting for the standard request window before the next browser session.");
+    await delay(61000);
   }
   step = "choose a workspace in a clean browser";
   await page.goto(app);

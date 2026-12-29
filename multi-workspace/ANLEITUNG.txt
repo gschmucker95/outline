@@ -1,7 +1,10 @@
 Outline 1.14.1 mit mehreren Workspaces
 Lokaler Docker-Test für eine frische Installation
 
-Schnellstart
+Für Dockge, Nginx Proxy Manager und eigene Subdomains das fertige Image
+und die separate Anleitung unter multi-workspace/dockge/README.md verwenden.
+
+Schnellstart für localhost
 
     git clone --depth 1 --branch multi-workspace https://github.com/gschmucker95/outline.git outline-mw
     cd outline-mw

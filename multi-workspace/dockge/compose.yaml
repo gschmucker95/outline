@@ -6,9 +6,8 @@ services:
     pull_policy: missing
     restart: unless-stopped
     init: true
-    networks:
-      - backend
-      - proxy
+    ports:
+      - "${MW_BIND_IP:?Set private IPv4 of the Docker host}:${MW_BIND_PORT:-3010}:3010"
     environment:
       URL: "https://app.${MW_DOMAIN:?Set MW_DOMAIN in .env}"
       PORT: "3010"
@@ -59,7 +58,6 @@ services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
-    networks: [backend]
     environment:
       POSTGRES_USER: outline
       POSTGRES_DB: outline
@@ -75,7 +73,6 @@ services:
   redis:
     image: redis:7.4-alpine
     restart: unless-stopped
-    networks: [backend]
     volumes:
       - queue:/data
     healthcheck:
@@ -87,7 +84,6 @@ services:
   mailpit:
     image: axllent/mailpit:v1.35.1
     restart: unless-stopped
-    networks: [backend]
     ports:
       - "127.0.0.1:${MW_MAILPIT_PORT:-18025}:8025"
 
@@ -95,9 +91,3 @@ volumes:
   database:
   queue:
   attachments:
-
-networks:
-  backend: {}
-  proxy:
-    external: true
-    name: "${MW_PROXY_NETWORK:-outline-mw-proxy}"

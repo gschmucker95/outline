@@ -51,6 +51,7 @@ jobs:
         run: |
           if [ -f .env ]; then docker compose down --volumes; fi
           docker rm --force outline-mw-tls >/dev/null 2>&1 || true
+          docker network rm outline-external-proxy >/dev/null 2>&1 || true
           if [ -f dockge/.env ]; then (cd dockge && docker compose down --volumes); fi
       - name: Export only the tested image with license and checksum
         if: github.repository == 'gschmucker95/outline'
