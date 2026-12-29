@@ -32,7 +32,7 @@ router.post(
     const domain = parseDomain(ctx.request.hostname);
 
     let team: Team | null | undefined;
-    if (!env.isCloudHosted) {
+    if (!env.usesWorkspaceSubdomains) {
       team = await Team.scope("withAuthenticationProviders").findOne();
     } else if (domain.custom) {
       team = await Team.scope("withAuthenticationProviders").findOne({
@@ -171,6 +171,10 @@ const emailCallback = async (ctx: Context<T.EmailCallbackReq>) => {
 
   if (!user) {
     return ctx.redirect(`/?notice=invalid-code`);
+  }
+
+  if (env.ENABLE_MULTI_WORKSPACE && !user.team.isTeamUrl(ctx.href)) {
+    throw AuthorizationError();
   }
 
   if (!user.team.emailSigninEnabled) {

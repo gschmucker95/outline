@@ -56,11 +56,11 @@ const OAUTH_INTENT_TTL_SECONDS = 10 * 60;
  *
  * Non-custom team subdomains skip the bounce because the start route can read
  * the host-scoped session and set the OAuth CSRF cookie on the base domain for
- * the apex callback. Self-hosted deployments have a single domain and pass
+ * the apex callback. Single-workspace deployments have a single domain and pass
  * through.
  */
 export async function startOAuthFlow(ctx: AppContext, next: Next) {
-  if (!env.isCloudHosted) {
+  if (!env.usesWorkspaceSubdomains) {
     return next();
   }
 
@@ -200,7 +200,7 @@ export class StateStore {
       sameSite: "lax",
       secure: context.request.secure,
       expires: addMinutes(new Date(), 10),
-      domain: getCookieDomain(context.hostname, env.isCloudHosted),
+      domain: getCookieDomain(context.hostname, env.usesWorkspaceSubdomains),
     });
 
     callback(null, state);
@@ -218,7 +218,7 @@ export class StateStore {
       sameSite: "lax",
       secure: context.request.secure,
       expires: subMinutes(new Date(), 1),
-      domain: getCookieDomain(context.hostname, env.isCloudHosted),
+      domain: getCookieDomain(context.hostname, env.usesWorkspaceSubdomains),
     });
 
     let state;
@@ -370,7 +370,7 @@ export async function getTeamFromContext(
   const domain = parseDomain(host);
 
   let team;
-  if (!env.isCloudHosted) {
+  if (!env.usesWorkspaceSubdomains) {
     if (env.ENVIRONMENT === "test") {
       team = await Team.findByDomain(env.URL);
     } else {

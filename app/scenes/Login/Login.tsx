@@ -9,7 +9,7 @@ import { getCookie, setCookie } from "tiny-cookie";
 import { s } from "@shared/styles";
 import { Client, UserPreference } from "@shared/types";
 import { isPWA } from "@shared/utils/browser";
-import { parseDomain } from "@shared/utils/domains";
+import { getBaseDomain, parseDomain } from "@shared/utils/domains";
 import type { Config } from "~/stores/AuthStore";
 import { AvatarSize } from "~/components/Avatar";
 import ButtonLarge from "~/components/ButtonLarge";
@@ -104,7 +104,17 @@ function Login({ children, onBack }: Props) {
     async (event: React.FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       const data = Object.fromEntries(new FormData(event.currentTarget));
-      await navigateToSubdomain(data.subdomain as string);
+      const subdomain = String(data.subdomain).trim().toLowerCase();
+      if (env.ENABLE_MULTI_WORKSPACE) {
+        if (/^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/.test(subdomain)) {
+          const url = new URL(env.URL);
+          url.hostname = `${subdomain}.${getBaseDomain()}`;
+          window.location.assign(url.origin);
+        }
+        return;
+      }
+
+      await navigateToSubdomain(subdomain);
     },
     []
   );
@@ -220,7 +230,10 @@ function Login({ children, onBack }: Props) {
     );
   }
 
-  if (Desktop.isElectron() && notice === "domain-required") {
+  if (
+    config.requiresWorkspace ||
+    (Desktop.isElectron() && notice === "domain-required")
+  ) {
     return (
       <Background>
         <BackButton onBack={onBack} config={config} />
@@ -239,10 +252,18 @@ function Login({ children, onBack }: Props) {
               name="subdomain"
               style={{ textAlign: "right" }}
               placeholder={t("subdomain")}
-              pattern="^[a-z\d-]+$"
+              pattern={
+                env.ENABLE_MULTI_WORKSPACE
+                  ? "^[a-zA-Z0-9][a-zA-Z0-9\\-]{0,61}[a-zA-Z0-9]$"
+                  : "^[a-z\\d\\-]+$"
+              }
               required
             >
-              <Domain>.getoutline.com</Domain>
+              <Domain>
+                {env.ENABLE_MULTI_WORKSPACE
+                  ? `.${getBaseDomain()}`
+                  : ".getoutline.com"}
+              </Domain>
             </Input>
           </Flex>
           <ButtonLarge type="submit" fullwidth>

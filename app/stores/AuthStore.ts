@@ -27,7 +27,7 @@ import { client } from "~/utils/ApiClient";
 import Desktop from "~/utils/Desktop";
 import { deleteAllDatabases } from "~/utils/developer";
 import Logger from "~/utils/Logger";
-import isCloudHosted from "~/utils/isCloudHosted";
+import { usesWorkspaceSubdomains } from "~/utils/isCloudHosted";
 import Store from "./base/Store";
 
 type PersistedData = Pick<
@@ -46,6 +46,7 @@ export type Config = {
   logo?: string;
   customTheme?: Partial<CustomTheme>;
   hostname?: string;
+  requiresWorkspace?: boolean;
   providers: Provider[];
 };
 
@@ -277,7 +278,7 @@ export default class AuthStore extends Store<Team> {
             return;
           }
         } else if (
-          isCloudHosted &&
+          usesWorkspaceSubdomains &&
           parseDomain(hostname).teamSubdomain !== (data.team.subdomain ?? "")
         ) {
           window.location.href = `${data.team.url}${pathname}`;
@@ -403,7 +404,7 @@ export default class AuthStore extends Store<Team> {
 
     if (
       team &&
-      isCloudHosted &&
+      usesWorkspaceSubdomains &&
       !parseDomain(window.location.hostname).custom
     ) {
       const sessions = getRememberedSessions(
@@ -418,7 +419,7 @@ export default class AuthStore extends Store<Team> {
       };
       const expires = getSessionsCookieExpiry(sessions);
       const options = {
-        domain: getCookieDomain(window.location.hostname, isCloudHosted),
+        domain: getCookieDomain(window.location.hostname, usesWorkspaceSubdomains),
         path: "/",
       };
       if (expires) {

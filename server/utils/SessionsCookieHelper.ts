@@ -10,7 +10,7 @@ import env from "@server/env";
 import { Team } from "@server/models";
 import type { AppContext } from "@server/types";
 
-/** Manages workspace entries in the cloud sessions cookie. */
+/** Manages workspace entries in the shared sessions cookie. */
 export class SessionsCookieHelper {
   /**
    * Reads remembered workspaces, removing entries unused for three months.
@@ -58,7 +58,7 @@ export class SessionsCookieHelper {
     }
 
     ctx.cookies.set("sessions", value, {
-      domain: getCookieDomain(ctx.request.hostname, env.isCloudHosted),
+      domain: getCookieDomain(ctx.request.hostname, env.usesWorkspaceSubdomains),
       path: "/",
       httpOnly: false,
       expires,
@@ -167,6 +167,6 @@ export class SessionsCookieHelper {
   }
 
   private static canWrite(ctx: AppContext): boolean {
-    return env.isCloudHosted && !parseDomain(ctx.request.hostname).custom;
+    return env.usesWorkspaceSubdomains && !parseDomain(ctx.request.hostname).custom;
   }
 }

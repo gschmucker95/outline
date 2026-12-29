@@ -23,7 +23,7 @@ import { parseState } from "@server/utils/passport";
  * @returns the host if trusted, otherwise falls back to the base domain from env.URL.
  */
 async function getValidatedHost(host: string): Promise<string> {
-  if (!env.isCloudHosted) {
+  if (!env.usesWorkspaceSubdomains) {
     return host;
   }
 
@@ -113,6 +113,11 @@ export default function createMiddleware(providerName: string) {
                 ? `${reqProtocol}://${requestHost}${redirectPath}`
                 : `${env.URL}${redirectPath}`
             );
+
+            if (env.ENABLE_MULTI_WORKSPACE && !parseDomain(requestHost).custom) {
+              // Keep the configured scheme and port on local installations.
+              url.hostname = parseDomain(requestHost).host;
+            }
 
             return ctx.redirect(
               `${url.toString()}${hasQueryString ? "&" : "?"}notice=${notice}`

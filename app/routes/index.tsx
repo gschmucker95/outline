@@ -10,7 +10,7 @@ import lazy from "@shared/utils/lazyWithRetry";
 import { matchDocumentSlug as documentSlug } from "~/utils/routeHelpers";
 import useAutoRefresh from "~/hooks/useAutoRefresh";
 import { useWorkspaceSessions } from "~/hooks/useWorkspaceSessions";
-import isCloudHosted from "~/utils/isCloudHosted";
+import { usesWorkspaceSubdomains } from "~/utils/isCloudHosted";
 import { isAppRootDomain } from "~/utils/urls";
 
 const Authenticated = lazy(() => import("~/components/Authenticated"));
@@ -42,7 +42,9 @@ export default function Routes() {
   // The root domain of a cloud hosted install has no workspace session, so
   // app paths list the signed-in workspaces to continue to.
   const showTeamSwitcher =
-    isCloudHosted && isAppRootDomain() && Object.keys(sessions).length > 0;
+    usesWorkspaceSubdomains &&
+    isAppRootDomain() &&
+    Object.keys(sessions).length > 0;
 
   return (
     <Suspense
@@ -65,7 +67,15 @@ export default function Routes() {
         </Switch>
       ) : (
         <Switch>
-          <Route exact path="/" component={Login} />
+          {env.ENABLE_MULTI_WORKSPACE && showTeamSwitcher ? (
+            <Route
+              exact
+              path="/"
+              render={() => <TeamSwitcher sessions={sessions} />}
+            />
+          ) : (
+            <Route exact path="/" component={Login} />
+          )}
           <Route exact path="/create" component={Login} />
           <Route exact path="/logout" component={Logout} />
           <Route exact path="/desktop-redirect" component={DesktopRedirect} />

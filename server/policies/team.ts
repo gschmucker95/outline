@@ -1,4 +1,5 @@
 import { PlanFeature } from "@shared/types";
+import env from "@server/env";
 import { Team, User } from "@server/models";
 import { allow } from "./cancan";
 import {
@@ -34,7 +35,7 @@ allow(User, "share", Team, (actor, team) =>
 allow(User, "createTeam", Team, (actor, team) =>
   and(
     //
-    isCloudHosted(),
+    isCloudHosted() || (env.ENABLE_MULTI_WORKSPACE && actor.isAdmin),
     isTeamModel(actor, team),
     !actor.isGuest,
     !actor.isViewer,

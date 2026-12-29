@@ -110,7 +110,7 @@ export async function signIn(
     }
   );
 
-  const domain = getCookieDomain(ctx.request.hostname, env.isCloudHosted);
+  const domain = getCookieDomain(ctx.request.hostname, env.usesWorkspaceSubdomains);
   const expires = team.sessionExpiresAt;
 
   // set a cookie for which service we last signed in with. This is
@@ -122,10 +122,10 @@ export async function signIn(
     domain,
   });
 
-  // On cloud hosted multi-team deployments, record the signed-in team in the
+  // On multi-workspace deployments, record the signed-in team in the
   // sessions cookie so the web team switcher stays in sync. This applies to
   // both web and desktop clients.
-  if (env.isCloudHosted && team.subdomain) {
+  if (env.usesWorkspaceSubdomains && team.subdomain) {
     SessionsCookieHelper.add(ctx, team, expires);
   }
 
@@ -141,7 +141,7 @@ export async function signIn(
 
   // Redirect to the team subdomain with a short-lived transfer token that the
   // /auth/redirect handler exchanges for the actual session cookie.
-  if (env.isCloudHosted && team.subdomain) {
+  if (env.usesWorkspaceSubdomains && team.subdomain) {
     const token = encodeURIComponent(user.getTransferToken(service));
     ctx.redirect(`${team.url}/auth/redirect?token=${token}`);
   } else {

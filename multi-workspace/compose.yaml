@@ -1,0 +1,86 @@
+name: outline-mw-test
+
+services:
+  outline:
+    build:
+      context: ..
+      dockerfile: multi-workspace/Dockerfile
+    init: true
+    ports:
+      - "127.0.0.1:3010:3010"
+    environment:
+      URL: "http://app.outline.localhost:3010"
+      PORT: "3010"
+      WEB_CONCURRENCY: "1"
+      FORCE_HTTPS: "false"
+      PROXY_HEADERS_TRUSTED: "false"
+      ENABLE_MULTI_WORKSPACE: "true"
+      TELEMETRY: "false"
+      SECRET_KEY: "${MW_SECRET_KEY:?Run bash multi-workspace/start.sh first}"
+      UTILS_SECRET: "${MW_UTILS_SECRET:?Missing MW_UTILS_SECRET}"
+      DATABASE_URL: "postgres://outline:${MW_POSTGRES_PASSWORD:?Missing MW_POSTGRES_PASSWORD}@postgres:5432/outline"
+      PGSSLMODE: "disable"
+      REDIS_URL: "redis://redis:6379"
+      FILE_STORAGE: "local"
+      FILE_STORAGE_LOCAL_ROOT_DIR: "/var/lib/outline/data"
+      SMTP_HOST: "mailpit"
+      SMTP_PORT: "1025"
+      SMTP_FROM_EMAIL: "outline@example.com"
+      SMTP_SECURE: "false"
+      SMTP_DISABLE_STARTTLS: "true"
+    volumes:
+      - attachments:/var/lib/outline/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          require('node:http').get({hostname:'127.0.0.1',port:3010,path:'/_health',
+          headers:{Host:'app.outline.localhost:3010'}},res=>process.exit(res.statusCode===200?0:1))
+          .on('error',()=>process.exit(1))
+      start_period: 90s
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: outline
+      POSTGRES_DB: outline
+      POSTGRES_PASSWORD: "${MW_POSTGRES_PASSWORD:?Missing MW_POSTGRES_PASSWORD}"
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "outline", "-d", "outline"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7.4-alpine
+    volumes:
+      - queue:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  database:
+  queue:
+  attachments:

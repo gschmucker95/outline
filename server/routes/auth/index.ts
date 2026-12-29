@@ -2,6 +2,7 @@ import passport from "@outlinewiki/koa-passport";
 import Koa from "koa";
 import bodyParser from "koa-body";
 import Router from "@koa/router";
+import env from "@server/env";
 import { AuthenticationError } from "@server/errors";
 import authMiddleware from "@server/middlewares/authentication";
 import coalesceBody from "@server/middlewares/coaleseBody";
@@ -25,6 +26,10 @@ router.get("/redirect", async (ctx: AppContext) => {
 
   // Transfer tokens are only accepted here, to be exchanged for a session.
   const { user, service } = await getUserForJWT(token, ["transfer"]);
+
+  if (env.ENABLE_MULTI_WORKSPACE && !user.team.isTeamUrl(ctx.href)) {
+    throw AuthenticationError("Invalid workspace");
+  }
 
   const expires = user.team.sessionExpiresAt;
   const jwtToken = user.getSessionToken(expires, service);

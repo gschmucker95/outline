@@ -69,7 +69,7 @@ export enum TeamFlag {
 
 const avatarRedirectPattern = new RegExp(attachmentRedirectRegex.source, "i");
 
-const maxSubdomainLength = env.isCloudHosted
+const maxSubdomainLength = env.usesWorkspaceSubdomains
   ? TeamValidation.maxSubdomainLength
   : TeamValidation.maxSubdomainSelfHostedLength;
 
@@ -353,12 +353,12 @@ class Team extends ParanoidModel<
       return `${url.protocol}//${this.domain}${url.port ? `:${url.port}` : ""}`;
     }
 
-    if (!this.subdomain || !env.isCloudHosted) {
+    if (!this.subdomain || !env.usesWorkspaceSubdomains) {
       return env.URL;
     }
 
     const url = new URL(env.URL);
-    url.host = `${this.subdomain}.${getBaseDomain()}`;
+    url.hostname = `${this.subdomain}.${getBaseDomain()}`;
     return url.href.replace(/\/$/, "");
   }
 

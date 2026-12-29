@@ -48,6 +48,12 @@ async function teamProvisioner(
   ctx: Context,
   { teamId, name, domain, subdomain, avatarUrl, authenticationProvider }: Props
 ): Promise<TeamProvisionerResult> {
+  // Self-hosted workspaces are created explicitly via setup or teams.create.
+  // Never pick the first matching SSO provider across all workspaces.
+  if (env.ENABLE_MULTI_WORKSPACE && !teamId) {
+    throw InvalidAuthenticationError();
+  }
+
   const where = teamId
     ? { ...authenticationProvider, teamId }
     : authenticationProvider;

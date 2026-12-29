@@ -111,7 +111,7 @@ export class LogoutTokenStore {
       sameSite: "lax" as const,
       secure: ctx.request.secure,
       path: this.cookiePath,
-      domain: getCookieDomain(ctx.request.hostname, env.isCloudHosted),
+      domain: getCookieDomain(ctx.request.hostname, env.usesWorkspaceSubdomains),
       expires,
     };
   }

@@ -62,6 +62,18 @@ export class Environment {
   @IsIn(["development", "production", "staging", "test"])
   public ENVIRONMENT = environment.NODE_ENV ?? "production";
 
+  /** Opt in to subdomain routing on an isolated self-hosted installation. */
+  @Public
+  @IsBoolean()
+  public ENABLE_MULTI_WORKSPACE = this.toBoolean(
+    environment.ENABLE_MULTI_WORKSPACE ?? "false"
+  );
+
+  /** Whether workspace URLs and the session chooser use subdomains. */
+  public get usesWorkspaceSubdomains() {
+    return this.isCloudHosted || this.ENABLE_MULTI_WORKSPACE;
+  }
+
   /**
    * The secret key is used for encrypting data. Do not change this value once
    * set or your users will be unable to login.

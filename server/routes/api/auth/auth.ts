@@ -30,10 +30,20 @@ import type * as T from "./schema";
 const router = new Router();
 
 router.post("auth.config", async (ctx: Context<T.AuthConfigReq>) => {
+  if (env.ENABLE_MULTI_WORKSPACE && ctx.host === new URL(env.URL).host) {
+    // At the entry point show setup exactly once. Never expose a list of
+    // existing workspace names or select an arbitrary team's login method.
+    const installed = await Team.findOne({ attributes: ["id"] });
+    ctx.body = {
+      data: { providers: [], requiresWorkspace: !!installed },
+    };
+    return;
+  }
+
   // If self hosted AND there is only one team then that team becomes the
   // brand for the knowledge base and its guest sign-in option is used for the
   // root login page.
-  if (!env.isCloudHosted) {
+  if (!env.usesWorkspaceSubdomains) {
     const team = await Team.scope("withAuthenticationProviders").findOne({
       order: [["createdAt", "DESC"]],
     });
@@ -84,7 +94,7 @@ router.post("auth.config", async (ctx: Context<T.AuthConfigReq>) => {
 
   // If subdomain signin page then we return minimal team details to allow
   // for a custom screen showing only relevant signin options for that team.
-  else if (env.isCloudHosted && domain.teamSubdomain) {
+  else if (env.usesWorkspaceSubdomains && domain.teamSubdomain) {
     const team = await Team.scope("withAuthenticationProviders").findOne({
       where: {
         subdomain: domain.teamSubdomain,
@@ -107,6 +117,10 @@ router.post("auth.config", async (ctx: Context<T.AuthConfigReq>) => {
       };
       return;
     }
+  }
+
+  if (env.ENABLE_MULTI_WORKSPACE) {
+    ctx.throw(404, "Workspace not found");
   }
 
   // Otherwise, we're requesting from the standard root signin page

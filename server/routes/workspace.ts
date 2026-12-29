@@ -20,7 +20,7 @@ export async function getWorkspaceRedirectUrl(
   ctx: AppContext,
   team: Team | null | undefined
 ): Promise<string | undefined> {
-  if (!env.isCloudHosted) {
+  if (!env.usesWorkspaceSubdomains) {
     return;
   }
 

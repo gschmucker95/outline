@@ -1,4 +1,5 @@
 import { UserRole } from "@shared/types";
+import env from "@server/env";
 import { buildUser, buildTeam, buildAdmin } from "@server/test/factories";
 import { setSelfHosted } from "@server/test/support";
 import { serialize } from "./index";
@@ -36,6 +37,24 @@ describe("policies/team", () => {
     expect(abilities.createTemplate).toBeTruthy();
     expect(abilities.createGroup).toBeTruthy();
     expect(abilities.createIntegration).toBeTruthy();
+  });
+
+  it("limits multi-workspace creation to an admin of the current team", async () => {
+    setSelfHosted();
+    const previous = env.ENABLE_MULTI_WORKSPACE;
+    env.ENABLE_MULTI_WORKSPACE = true;
+    try {
+      const team = await buildTeam({ memberTeamCreate: true });
+      const admin = await buildAdmin({ teamId: team.id });
+      const member = await buildUser({ teamId: team.id });
+      const other = await buildAdmin();
+      expect(serialize(admin, team).createTeam).toBe(true);
+      expect(serialize(admin, team).delete).toBe(false);
+      expect(serialize(member, team).createTeam).toBe(false);
+      expect(serialize(other, team).createTeam).toBe(false);
+    } finally {
+      env.ENABLE_MULTI_WORKSPACE = previous;
+    }
   });
 
   it("should allow creation on hosted envs", async () => {

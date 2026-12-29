@@ -10,3 +10,7 @@ const isCloudHosted = [
 ].includes(env.URL);
 
 export default isCloudHosted;
+
+/** Enable only workspace-specific behavior on self-hosted installations. */
+export const usesWorkspaceSubdomains =
+  isCloudHosted || env.ENABLE_MULTI_WORKSPACE === true;

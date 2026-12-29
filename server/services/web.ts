@@ -15,6 +15,7 @@ import csp from "@server/middlewares/csp";
 import { attachCSRFToken } from "@server/middlewares/csrf";
 import { userAgent } from "@server/middlewares/userAgent";
 import { ShutdownHelper, ShutdownOrder } from "@server/utils/ShutdownHelper";
+import { isWorkspaceHost } from "@server/utils/workspaceHost";
 import { initI18n } from "@server/utils/i18n";
 import routes from "../routes";
 import api from "../routes/api";
@@ -24,6 +25,23 @@ import oauth from "../routes/oauth";
 
 export default function init(app: Koa = new Koa(), server?: Server) {
   void initI18n();
+
+  if (env.ENABLE_MULTI_WORKSPACE) {
+    const appUrl = new URL(env.URL);
+    if (
+      appUrl.origin !== env.URL ||
+      !/^app\.[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(appUrl.hostname)
+    ) {
+      throw new Error("Multi-workspace URL must be an origin like https://app.wiki.example.org");
+    }
+
+    app.use(async (ctx, next) => {
+      if (ctx.path !== "/_health" && !isWorkspaceHost(ctx.host, env.URL)) {
+        ctx.throw(421, "Invalid workspace host");
+      }
+      return next();
+    });
+  }
 
   if (env.isProduction) {
     // Trust the X-Forwarded-* headers set by an upstream proxy, eg

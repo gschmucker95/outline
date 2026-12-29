@@ -2,6 +2,7 @@ import type { Next } from "koa";
 import { capitalize } from "es-toolkit/compat";
 import httpErrors from "http-errors";
 import type { UserRole } from "@shared/types";
+import env from "@server/env";
 import { UserRoleHelper } from "@shared/utils/UserRoleHelper";
 import tracer, {
   addTags,
@@ -285,6 +286,10 @@ async function validateAuthentication(
     const result = await getUserForJWT(token);
     user = result.user;
     service = result.service;
+  }
+
+  if (env.ENABLE_MULTI_WORKSPACE && !user.team.isTeamUrl(ctx.href)) {
+    throw AuthenticationError("Invalid workspace");
   }
 
   if (user.isSuspended) {

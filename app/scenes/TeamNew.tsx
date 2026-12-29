@@ -3,6 +3,7 @@ import * as React from "react";
 import { useTranslation, Trans } from "react-i18next";
 import { toast } from "sonner";
 import { errToString } from "@shared/utils/error";
+import env from "~/env";
 import type User from "~/models/User";
 import Button from "~/components/Button";
 import Flex from "~/components/Flex";
@@ -76,11 +77,16 @@ function TeamNew({ user }: Props) {
               em: <strong />,
             }}
           />
-          .{" "}
-          <Trans>
-            To create a workspace under another email, please sign up from the
-            homepage
-          </Trans>
+          .
+          {!env.ENABLE_MULTI_WORKSPACE && (
+            <>
+              {" "}
+              <Trans>
+                To create a workspace under another email, please sign up from the
+                homepage
+              </Trans>
+            </>
+          )}
         </Text>
 
         <Button type="submit" disabled={isSaving || !(name.trim().length > 1)}>

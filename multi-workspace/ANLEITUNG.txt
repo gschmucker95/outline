@@ -1,0 +1,113 @@
+Outline 1.14.1 mit mehreren Workspaces
+Lokaler Docker-Test für eine frische Installation
+
+Schnellstart
+
+    git clone --depth 1 --branch multi-workspace https://github.com/gschmucker95/outline.git outline-mw
+    cd outline-mw
+    bash multi-workspace/start.sh
+
+Wer das ZIP des Branches entpackt hat, startet den letzten Befehl im
+Verzeichnis mit package.json und yarn.lock. Benötigt werden Bash, OpenSSL
+und Docker mit Compose ab v2.20. Der erste Build lädt die Abhängigkeiten
+und kompiliert Outline. Dafür ausreichend RAM, Speicherplatz und Internetzugang
+einplanen. Es wird kein fertiges öffentliches Outline-Image benötigt.
+
+Der Start erzeugt eigene Zufallsschlüssel in multi-workspace/.env mit
+Dateirechten 0600. Die Datei für weitere Starts aufbewahren. Nicht teilen.
+PostgreSQL, Redis und Anhänge erhalten eigene Volumes im Compose-Projekt
+outline-mw-test. Den Projektnamen für diese Testinstallation reservieren.
+Der Dienst lauscht lokal auf Port 3010, die Test-Mailbox auf Port 8025.
+
+Zwei Wege zum ersten Test
+
+1. Im Browser einrichten
+
+   http://app.outline.localhost:3010 öffnen. Den Workspace Alpha einrichten
+   und als Testkonto z. B. admin@example.com verwenden. Nach dem Wechsel zu
+   http://alpha.outline.localhost:3010 im Menü oben links „Neuer Workspace“
+   wählen und Bravo erstellen. Zum Wechsel entweder das gleiche Menü oder
+   erneut http://app.outline.localhost:3010 öffnen.
+
+2. Automatisch einrichten
+
+   Einmalig vor der Ersteinrichtung im Browser aus dem Projektverzeichnis
+
+       bash multi-workspace/check.sh --init
+
+   Dieser Aufruf legt Alpha, Bravo, das Testkonto admin@example.com in beiden
+   Workspaces und die Sammlung „Nur Alpha“ an. Er prüft beide Sitzungen,
+   die Zuordnung zum richtigen Host und den Zugriff auf die fremde Sammlung.
+   Die Testdaten bleiben erhalten. Bei einem Fehler können bereits Teile der
+   Daten angelegt sein. Kein automatischer Reset. Eine bereits eingerichtete
+   Installation lehnt der Test ab.
+
+   Danach http://alpha.outline.localhost:3010 öffnen, die E-Mail-Anmeldung
+   wählen und admin@example.com eingeben. Die Mail liegt im Testpostfach
+   http://127.0.0.1:8025. Den Link im gleichen Browser öffnen. Auf
+   http://bravo.outline.localhost:3010 wiederholen. Die Sitzungen des Tests
+   werden absichtlich nicht in den Browser übertragen.
+
+Erneute Anmeldung und Prüfung
+
+Die Startseite zeigt bereits verwendete Workspaces im aktuellen Browser an.
+In einem neuen Browser nur die Subdomain eingeben, z. B. alpha oder bravo.
+Bei anderen Namen die Adresse nach der Einrichtung merken. Outline erzeugt
+aus dem Namen einen gültigen, freien Bezeichner. Er kann abweichen.
+
+Testdokument in Alpha anlegen. In Bravo die Suche und den direkten Zugriff
+probieren. Von einem Workspace abmelden und den anderen erneut öffnen.
+Mit einer weiteren Testadresse nur in einen Workspace einladen und erneut
+prüfen. Die Mailbox fängt alle ausgehenden Nachrichten lokal ab.
+
+Ein wiederholbarer Lesetest ist nach dem Start möglich
+
+    bash multi-workspace/check.sh
+
+Er prüft Erreichbarkeit und Konfigurationsmodus. Er verändert keine Daten
+und ersetzt den Test mit zwei Workspaces nicht.
+
+Docker läuft auf einem anderen Rechner
+
+Den Browser auf dem eigenen PC verwenden. Auf dem PC den SSH-Tunnel öffnen
+und während des Tests geöffnet lassen. Benutzer und Zielhost anpassen.
+
+    ssh -N -L 127.0.0.1:3010:127.0.0.1:3010 -L 127.0.0.1:8025:127.0.0.1:8025 benutzer@docker-host
+
+Falls der Browser die Namen unter .localhost nicht selbst auflöst, auf dem
+Browser-PC die folgende Zeile in der Hosts-Datei ergänzen.
+
+    127.0.0.1 app.outline.localhost alpha.outline.localhost bravo.outline.localhost
+
+Status und Beenden
+
+    cd multi-workspace
+    docker compose --env-file .env ps
+    docker compose --env-file .env logs --tail 100 outline
+    docker compose --env-file .env down
+
+Die Volumes bleiben erhalten. Für den nächsten Start wieder vom
+Projektverzeichnis aus bash multi-workspace/start.sh aufrufen.
+
+Umfang und Grenzen
+
+ENABLE_MULTI_WORKSPACE ist standardmäßig false. Der Teststack aktiviert
+die Option für einen gemeinsamen Outline-Server unter app.outline.localhost
+und je eine Subdomain pro Workspace. Die Erstinstallation bleibt auf app
+beschränkt. Zusätzliche Workspaces erstellen nur Administratoren. Die Option
+aktiviert weder Cloud-Lizenzfunktionen noch das Löschen ganzer Workspaces.
+Das lokale Image wird aus diesem Branch mit multi-workspace/Dockerfile gebaut.
+Der normale Dockerfile im Projektstamm verwendet dagegen ein externes Basisimage.
+
+Nur mit Testdaten und auf einem vertrauenswürdigen Rechner betreiben.
+Es wird HTTP verwendet. Alle lokalen Benutzer mit Zugriff auf Mailpit können
+Anmeldelinks lesen. Ports nicht öffentlich oder im LAN freigeben. Die Datenbank
+und Dienste sind gemeinsam. Dieser Versuch ist keine geprüfte Mandantentrennung.
+Keine Produktivdatenbank anbinden. Den Schalter nach Anlage mehrerer Workspaces
+nicht auf derselben Datenbank deaktivieren. Die Standardversion würde wieder
+von einem einzelnen Workspace ausgehen. Der Test umfasst die Weboberfläche mit
+lokaler E-Mail-Anmeldung. Externes SSO, eigene Kundendomains, bestehende
+Installationen, Desktop-App und Produktivbetrieb sind nicht validiert.
+
+Für den Quellcode gilt die Business Source License 1.1 in LICENSE.
+Bei kommerziellen Dokumentendiensten für Dritte die Nutzungsgrenzen beachten.

@@ -17,6 +17,7 @@ import { rejectUpgrade } from "@server/onupgrade";
 import { isDatabaseUnavailableError } from "@server/storage/database";
 import Redis from "@server/storage/redis";
 import { ShutdownHelper, ShutdownOrder } from "@server/utils/ShutdownHelper";
+import { isWorkspaceSocket } from "@server/utils/workspaceHost";
 import { getUserForJWT } from "@server/utils/jwt";
 import { websocketQueue } from "../queues";
 import WebsocketsProcessor from "../queues/processors/WebsocketsProcessor";
@@ -43,7 +44,8 @@ export default function init(
     pingTimeout: 30000,
     cors: {
       // Included for completeness, though CORS does not apply to websocket transport.
-      origin: env.isCloudHosted ? "*" : env.URL,
+      // Browser clients connect to their own origin in multi-workspace mode.
+      origin: env.ENABLE_MULTI_WORKSPACE ? false : env.isCloudHosted ? "*" : env.URL,
       methods: ["GET", "POST"],
     },
   });
@@ -67,10 +69,11 @@ export default function init(
       if (req.url?.startsWith(path) && ioHandleUpgrade) {
         // For on-premise deployments, ensure the websocket origin matches the deployed URL.
         // In cloud-hosted we support any origin for custom domains.
-        if (
-          !env.isCloudHosted &&
-          (!req.headers.origin || !env.URL.startsWith(req.headers.origin))
-        ) {
+        const allowed = env.ENABLE_MULTI_WORKSPACE
+          ? isWorkspaceSocket(req.headers.host, req.headers.origin, env.URL)
+          : env.isCloudHosted ||
+            (req.headers.origin && env.URL.startsWith(req.headers.origin));
+        if (!allowed) {
           rejectUpgrade(socket);
           return;
         }
@@ -231,6 +234,13 @@ async function authenticate(socket: SocketWithAuth): Promise<User> {
   }
 
   const { user } = await getUserForJWT(accessToken);
+  if (
+    env.ENABLE_MULTI_WORKSPACE &&
+    !user.team.isTeamUrl(socket.request.headers.host ?? "")
+  ) {
+    throw AuthenticationError("Invalid workspace");
+  }
+
   socket.client.auth = { userId: user.id, teamId: user.teamId };
   return user;
 }
