@@ -1,3 +1,9 @@
+import {
+  getBaseDomain,
+  isReservedSubdomain,
+  parseDomain,
+} from "@shared/utils/domains";
+import env from "~/env";
 import Desktop from "~/utils/Desktop";
 
 /** The hostname of the default Outline cloud installation. */
@@ -5,6 +11,70 @@ export const DefaultHostname = "app.getoutline.com";
 
 /** The origin of the default Outline cloud installation. */
 export const DefaultHost = `https://${DefaultHostname}`;
+
+/** Match the authorization route, including the optional trailing slash. */
+export const workspaceOAuthPath = /^\/oauth\/authorize\/?$/i;
+
+/**
+ * Builds a login URL on the configured installation, forwarding only the
+ * authorization request fields used by the consent screen.
+ *
+ * @param subdomain a single normalized workspace label.
+ * @returns the workspace URL, or undefined for an invalid or reserved label.
+ */
+export function getWorkspaceLoginUrl(subdomain: string) {
+  if (
+    !/^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/.test(subdomain) ||
+    isReservedSubdomain(subdomain)
+  ) {
+    return;
+  }
+
+  const url = new URL(env.URL);
+  url.hostname = `${subdomain}.${getBaseDomain()}`;
+  if (workspaceOAuthPath.test(window.location.pathname)) {
+    url.pathname = "/oauth/authorize";
+    const params = new URLSearchParams(window.location.search);
+    for (const key of [
+      "client_id",
+      "redirect_uri",
+      "response_type",
+      "state",
+      "scope",
+      "code_challenge",
+      "code_challenge_method",
+    ]) {
+      const value = params.get(key);
+      if (value !== null) {
+        url.searchParams.set(key, value);
+      }
+    }
+  }
+  return url;
+}
+
+/**
+ * Checks a remembered origin against the installation before attaching the
+ * current path. The sessions cookie is editable by the browser.
+ *
+ * @param origin a remembered workspace origin.
+ * @returns the workspace link, or undefined for an untrusted destination.
+ */
+export function getWorkspaceSessionUrl(origin: string) {
+  if (!origin) {
+    return;
+  }
+  const url = getWorkspaceLoginUrl(parseDomain(origin).teamSubdomain);
+  if (!url || url.origin !== origin) {
+    return;
+  }
+
+  if (!workspaceOAuthPath.test(window.location.pathname)) {
+    url.pathname = window.location.pathname;
+    url.search = window.location.search;
+  }
+  return url.href;
+}
 
 function validateAndEncodeSubdomain(subdomain: string): string {
   const encodedSubdomain = encodeURIComponent(subdomain);

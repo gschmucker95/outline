@@ -27,6 +27,8 @@ services:
       ENABLE_MULTI_WORKSPACE: "${enableMulti:-false}"
       MIGRATE_EXISTING_WORKSPACE: "${migrateExisting:-false}"
       DEFAULT_WORKSPACE_SUBDOMAIN: "app"
+      ENABLE_WORKSPACE_DELETION: "true"
+      PROTECT_DEFAULT_WORKSPACE: "true"
   mailpit:
     ports: !reset []
 YAML
@@ -90,5 +92,7 @@ runApiCheck migrate "$originalIds"
 runApiCheck restart "$originalIds"
 export migrateExisting=false
 "${testCompose[@]}" up --no-build --detach --wait --wait-timeout 180
-runApiCheck restart "$originalIds"
+runApiCheck manage "$originalIds"
+[[ "$(queryDatabase 'SELECT count(*) FROM teams WHERE "deletedAt" IS NULL')" == "2" ]]
+[[ "$(queryDatabase "SELECT count(*) FROM teams WHERE subdomain = 'delta' AND \"deletedAt\" IS NOT NULL")" == "1" ]]
 echo 'OK. Preserved original data after restart with migration enabled and disabled.'

@@ -12,6 +12,8 @@ import Heading from "./components/Heading";
 
 type Props = EmailProps & {
   deleteConfirmationCode: string;
+  teamName?: string;
+  teamUrl?: string;
 };
 
 /**
@@ -30,18 +32,22 @@ export default class ConfirmTeamDeleteEmail extends BaseEmail<Props> {
     return this.t("Your requested workspace deletion code");
   }
 
-  protected renderAsText({ deleteConfirmationCode }: Props): string {
+  protected renderAsText({
+    deleteConfirmationCode,
+    teamName,
+    teamUrl,
+  }: Props): string {
     return `
 ${this.t(
   "You requested to permanently delete your {{ appName }} workspace. Please enter the code below to confirm your workspace deletion.",
   { appName: env.APP_NAME }
 )}
 
-${this.t("Code")}: ${deleteConfirmationCode}
+${teamUrl ? `${teamName} (${teamUrl})\n\n` : ""}${this.t("Code")}: ${deleteConfirmationCode}
 `;
   }
 
-  protected render({ deleteConfirmationCode }: Props) {
+  protected render({ deleteConfirmationCode, teamName, teamUrl }: Props) {
     return (
       <EmailTemplate previewText={this.preview()}>
         <Header />
@@ -54,6 +60,11 @@ ${this.t("Code")}: ${deleteConfirmationCode}
               { appName: env.APP_NAME }
             )}
           </p>
+          {teamUrl && (
+            <p>
+              <strong>{teamName}</strong> ({teamUrl})
+            </p>
+          )}
           <EmptySpace height={5} />
           <p>
             <CopyableCode>{deleteConfirmationCode}</CopyableCode>

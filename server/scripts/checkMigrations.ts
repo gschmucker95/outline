@@ -6,6 +6,7 @@ import { toError, errToString } from "@shared/utils/error";
 import { Second } from "@shared/utils/time";
 import { sleep } from "@shared/utils/timers";
 import {
+  markOriginalWorkspace,
   migrateExistingWorkspace,
   workspaceMigrationTarget,
 } from "@server/commands/migrateExistingWorkspace";
@@ -50,6 +51,13 @@ async function checkPendingMigrations() {
     await checkDataMigrations();
     if (target && !ShutdownHelper.isShuttingDown) {
       await migrateExistingWorkspace(target);
+    } else if (
+      env.ENABLE_MULTI_WORKSPACE &&
+      !env.isCloudHosted &&
+      !getArg("no-migrate") &&
+      !ShutdownHelper.isShuttingDown
+    ) {
+      await markOriginalWorkspace();
     }
   } catch (err) {
     const message = errToString(err);

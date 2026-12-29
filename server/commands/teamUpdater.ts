@@ -2,7 +2,7 @@ import { has, isEqual } from "es-toolkit/compat";
 import { TeamPreferenceDefaults } from "@shared/constants";
 import { TeamPreference } from "@shared/types";
 import env from "@server/env";
-import { ValidationError } from "@server/errors";
+import { AuthorizationError, ValidationError } from "@server/errors";
 import type { User } from "@server/models";
 import {
   AuthenticationProvider,
@@ -10,8 +10,16 @@ import {
   Team,
   TeamDomain,
 } from "@server/models";
+import { TeamFlag } from "@server/models/Team";
 import { authorize } from "@server/policies";
-import type { Context } from "@server/types";
+import { LockHelper } from "@server/storage/LockHelper";
+import { sequelize } from "@server/storage/database";
+import { AuthenticationType, type Context } from "@server/types";
+import {
+  isWorkspaceSubdomain,
+  workspaceSubdomainLock,
+  workspaceSubdomainWhere,
+} from "@server/utils/workspaceSubdomain";
 
 type Props = {
   params: Partial<Omit<Team, "allowedDomains">> & { allowedDomains?: string[] };
@@ -22,6 +30,29 @@ type Props = {
 const teamUpdater = async (ctx: Context, { params, user, team }: Props) => {
   const { allowedDomains, preferences, subdomain, ...attributes } = params;
   team.fill(attributes);
+
+  const multiWorkspace = env.ENABLE_MULTI_WORKSPACE && !env.isCloudHosted;
+  const rename = subdomain !== undefined && subdomain !== team.subdomain;
+  if (
+    multiWorkspace &&
+    (rename || typeof params.memberTeamCreate === "boolean")
+  ) {
+    if (
+      ctx.auth.type !== AuthenticationType.APP ||
+      !user.isAdmin ||
+      user.teamId !== team.id
+    ) {
+      throw AuthorizationError("An administrator session is required");
+    }
+
+    // The upstream column defaults to true. Require an explicit opt-in.
+    if (typeof params.memberTeamCreate === "boolean") {
+      team.setFlag(
+        TeamFlag.MultiWorkspaceEditorCreation,
+        params.memberTeamCreate
+      );
+    }
+  }
 
   // The caller's lock on the team row serializes this with provider disabling.
   if (team.changed("guestSignin") && !team.guestSignin) {
@@ -68,6 +99,26 @@ const teamUpdater = async (ctx: Context, { params, user, team }: Props) => {
     }
 
     team.subdomain = newSubdomain;
+  } else if (multiWorkspace && rename) {
+    if (team.isProtectedWorkspace || team.isSuspended || team.domain) {
+      throw ValidationError("This workspace address cannot be changed");
+    }
+    if (!isWorkspaceSubdomain(subdomain)) {
+      throw ValidationError("The workspace subdomain is invalid or reserved");
+    }
+
+    await LockHelper.acquire(sequelize, workspaceSubdomainLock, ctx.transaction);
+    const existing = await Team.findOne({
+      attributes: ["id"],
+      where: workspaceSubdomainWhere(subdomain),
+      paranoid: false,
+      transaction: ctx.transaction,
+    });
+    if (existing) {
+      throw ValidationError("Subdomain is already in use");
+    }
+
+    team.subdomain = subdomain;
   }
 
   if (allowedDomains !== undefined) {

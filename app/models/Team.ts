@@ -59,6 +59,10 @@ class Team extends Model {
   @observable
   memberTeamCreate: boolean;
 
+  /** Server-side protection of a primary or custom workspace address. */
+  @observable
+  workspaceAddressLocked?: boolean;
+
   @Field
   @observable
   guestSignin: boolean;

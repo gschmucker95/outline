@@ -9,7 +9,9 @@ const workspace = "app." + root;
 const second = "bravo." + root;
 const email = "owner@example.com";
 const marker = "Existing document before workspace migration";
-const sessions = new Map([root, workspace, second].map((host) => [host, {}]));
+const third = "charlie." + root;
+const renamed = "delta." + root;
+const sessions = new Map([root, workspace, second, third, renamed].map((host) => [host, {}]));
 const csrfName = "__Host-csrfToken";
 let step = "check fixture";
 
@@ -115,6 +117,85 @@ async function signIn() {
   throw new Error("Missing test email");
 }
 
+async function acceptTransfer(host, link) {
+  step = "confirm transfer to " + host;
+  const target = new URL(link);
+  check(target.origin === "https://" + host && target.pathname === "/auth/redirect");
+  await send(host, target.pathname + target.search, undefined, [302, 303]);
+  await send(host, "/home");
+  return (await api(host, "auth.info")).team;
+}
+
+async function deletionCode(host) {
+  const seen = new Set((await mailbox("messages")).messages.map((m) => m.ID));
+  await api(host, "teams.requestDelete");
+  step = "read workspace-scoped confirmation email";
+  for (let attempt = 0; attempt < 30; attempt++) {
+    for (const mail of (await mailbox("messages")).messages) {
+      if (seen.has(mail.ID) || !mail.To?.some((to) => to.Address === email)) {
+        continue;
+      }
+      seen.add(mail.ID);
+      const { Text } = await mailbox("message/" + encodeURIComponent(mail.ID));
+      const code = Text.match(/Code:\s*([A-F0-9]{8})\b/i)?.[1];
+      if (code && Text.includes("https://" + host) && Text.includes("Charlie")) {
+        return code;
+      }
+    }
+    await delay(1000);
+  }
+  throw new Error("Missing test code");
+}
+
+async function manage(original, team) {
+  step = "protect original and default to admins";
+  check(team.workspaceAddressLocked === true && team.memberTeamCreate === false);
+  await send(workspace, "/api/teams.requestDelete", {}, [403]);
+  await send(workspace, "/api/teams.delete", { code: "INVALID0" }, [403]);
+  await send(workspace, "/api/teams.update", { subdomain: "renamed" }, [400]);
+  for (const enabled of [true, false]) {
+    const changed = await api(workspace, "teams.update", {
+      memberTeamCreate: enabled,
+      inviteRequired: enabled,
+    });
+    check(changed.memberTeamCreate === enabled && changed.inviteRequired === enabled);
+    const reloaded = (await api(workspace, "auth.info")).team;
+    check(reloaded.memberTeamCreate === enabled && reloaded.inviteRequired === enabled);
+  }
+  console.log("OK. Original protected, editor creation opt-in and SSO invitation policy persisted.");
+
+  const created = await api(workspace, "teams.create", { name: "Charlie" });
+  const current = await acceptTransfer(third, created.transferUrl);
+  check(current.id === created.team.id && !current.workspaceAddressLocked);
+  step = "reject invalid and occupied addresses";
+  for (const subdomain of ["admin", "bad.host", "bravo", "app"]) {
+    await send(third, "/api/teams.update", { subdomain }, [400]);
+  }
+  step = "rename Charlie to delta";
+  const updated = JSON.parse((await send(third, "/api/teams.update", { subdomain: "delta" })).text);
+  check(updated.data.url === "https://" + renamed);
+  check((await acceptTransfer(renamed, updated.transferUrl)).id === current.id);
+  step = "redirect historical address and reject reuse";
+  const page = "/home?ref=old";
+  const redirect = await send(third, page, undefined, [302]);
+  check(redirect.location === "https://" + renamed + page);
+  await send(renamed, "/api/teams.update", { subdomain: "charlie" }, [400]);
+  console.log("OK. Subdomain conflicts rejected, login transferred and old bookmark redirected.");
+
+  const code = await deletionCode(renamed);
+  step = "reject wrong code";
+  await send(renamed, "/api/teams.delete", { code: "INVALID0" }, [400]);
+  check((await api(renamed, "auth.info")).team.id === current.id);
+  await api(renamed, "teams.delete", { code });
+  step = "verify removal and surviving workspaces";
+  check(!sessions.get(renamed).accessToken);
+  await send(renamed, "/api/auth.config", {}, [404]);
+  check((await api(second, "auth.config")).name === "Bravo");
+  const saved = await api(workspace, "documents.info", { id: original.document });
+  check((saved.document ?? saved).text.includes(marker));
+  console.log("OK. Emailed code required, session cleared, Bravo and original document preserved.");
+}
+
 async function run() {
   check(process.env.URL === "https://" + root && process.env.SMTP_HOST === "mailpit");
   const [phase, record] = process.argv.slice(2);
@@ -174,6 +255,9 @@ async function run() {
     console.log("OK. Migrated existing account and document to app, then added Bravo.");
   }
   check((await api(second, "auth.config")).name === "Bravo");
+  if (phase === "manage") {
+    await manage(original, team);
+  }
 }
 
 try {

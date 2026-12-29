@@ -1,9 +1,9 @@
 import { TeamPreference } from "@shared/types";
+import env from "@server/env";
 import { ApiKey, User, Team } from "@server/models";
 import { allow } from "./cancan";
 import {
   and,
-  isCloudHosted,
   isOwner,
   isTeamModel,
   isTeamMutable,
@@ -24,7 +24,7 @@ allow(User, "createApiKey", Team, (actor, team) =>
 allow(User, "listApiKeys", Team, (actor, team) =>
   and(
     //
-    isCloudHosted(),
+    env.usesWorkspaceSubdomains,
     isTeamModel(actor, team),
     actor.isAdmin
   )

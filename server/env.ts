@@ -74,6 +74,16 @@ export class Environment {
   public MIGRATE_EXISTING_WORKSPACE =
     environment.MIGRATE_EXISTING_WORKSPACE === "true";
 
+  /** Allow admins to request deletion with an emailed confirmation code. */
+  @IsBoolean()
+  public ENABLE_WORKSPACE_DELETION =
+    environment.ENABLE_WORKSPACE_DELETION === "true";
+
+  /** Protect the original workspace unless explicitly disabled by the host. */
+  @IsBoolean()
+  public PROTECT_DEFAULT_WORKSPACE =
+    environment.PROTECT_DEFAULT_WORKSPACE !== "false";
+
   /** Target DNS label for the one-time conversion. No implicit rename. */
   @IsOptional()
   public DEFAULT_WORKSPACE_SUBDOMAIN = this.toOptionalString(

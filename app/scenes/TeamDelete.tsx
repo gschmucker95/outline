@@ -52,10 +52,13 @@ function TeamDelete({ onSubmit }: Props) {
         await auth.logout({
           savePath: false,
           revokeToken: false,
-          userInitiated: true,
+          userInitiated: !env.ENABLE_MULTI_WORKSPACE,
           clearCache: true,
         });
         onSubmit();
+        if (env.ENABLE_MULTI_WORKSPACE) {
+          window.location.replace(env.URL);
+        }
       } catch (error) {
         toast.error(errToString(error));
       }
@@ -68,6 +71,7 @@ function TeamDelete({ onSubmit }: Props) {
 
   return (
     <form onSubmit={formHandleSubmit(handleSubmit)}>
+      {env.ENABLE_MULTI_WORKSPACE && <strong>{team?.url}</strong>}
       {isWaitingCode ? (
         <>
           <Text as="p" type="secondary">

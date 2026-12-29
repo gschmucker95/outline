@@ -247,6 +247,28 @@ try {
   await account.waitFor();
   console.log("OK. Browser workspace switch via account menu.");
   console.log("OK. Browser chooser and workspace links.");
+
+  if (testProxy) {
+    step = "verify workspace settings behind TLS";
+    await page.goto(bravo + "/settings/security");
+    await page.locator("#inviteRequired").first().waitFor({ state: "attached" });
+    await page.locator("#memberTeamCreate").first().waitFor({ state: "attached" });
+    await page.goto(bravo + "/settings/details");
+    const field = page.locator("input#subdomain");
+    await field.waitFor();
+    if (!(await field.isEditable()) || (await field.inputValue()) !== "bravo") {
+      throw new Error("Missing editable workspace address");
+    }
+    if (await page.getByText(/^Delete workspace/).count()) {
+      throw new Error("Deletion should be disabled by default");
+    }
+    step = "change workspace address via HTTPS";
+    await field.fill("bravo-new");
+    await page.getByRole("button", { name: "Save", exact: true }).first().click();
+    await page.waitForURL((u) => u.origin === originFor("bravo-new") && !u.pathname.startsWith("/auth/"));
+    await account.waitFor();
+    console.log("OK. Security settings, deletion disabled by default and browser transfer on rename.");
+  }
 } catch {
   await reportPage().catch(() => undefined);
   // Avoid Playwright error messages containing the one-time link or cookies.

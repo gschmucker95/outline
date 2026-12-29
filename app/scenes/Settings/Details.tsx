@@ -24,12 +24,14 @@ import { InputSelect } from "~/components/InputSelect";
 import Scene from "~/components/Scene";
 import Switch from "~/components/Switch";
 import Text from "~/components/Text";
+import env from "~/env";
 import useCurrentTeam from "~/hooks/useCurrentTeam";
 import useCurrentUser from "~/hooks/useCurrentUser";
 import usePolicy from "~/hooks/usePolicy";
 import useStores from "~/hooks/useStores";
 import type Team from "~/models/Team";
-import isCloudHosted from "~/utils/isCloudHosted";
+import { client } from "~/utils/ApiClient";
+import { usesWorkspaceSubdomains } from "~/utils/isCloudHosted";
 import TeamDelete from "../TeamDelete";
 import ImageInput from "./components/ImageInput";
 import SettingRow from "./components/SettingRow";
@@ -56,6 +58,8 @@ function Details() {
   const [name, setName] = useState(team.name);
   const [description, setDescription] = useState(team.description || "");
   const [subdomain, setSubdomain] = useState(team.subdomain);
+  const [renaming, setRenaming] = useState(false);
+  const locked = env.ENABLE_MULTI_WORKSPACE && team.workspaceAddressLocked;
 
   const customTheme: Partial<CustomTheme> = React.useMemo(
     () =>
@@ -230,6 +234,33 @@ function Details() {
       setSubdomain(team.subdomain);
     }
   }, [subdomain, team, saveData]);
+
+  // Moving to a different host requires an explicit save and a new host cookie.
+  const handleRename = React.useCallback(async () => {
+    if (!subdomain || locked || renaming || subdomain === team.subdomain) {
+      return;
+    }
+    setRenaming(true);
+    try {
+      const expected = new URL(env.URL);
+      expected.hostname = `${subdomain}.${getBaseDomain()}`;
+      const response = await client.post("/teams.update", { subdomain });
+      const target = new URL(response.transferUrl || response.data.url);
+      if (
+        target.origin !== expected.origin ||
+        target.username ||
+        target.password ||
+        (target.pathname !== "/auth/redirect" && target.pathname !== "/")
+      ) {
+        window.location.replace(env.URL);
+        return;
+      }
+      window.location.replace(target.href);
+    } catch (err) {
+      toast.error(errToString(err));
+      setRenaming(false);
+    }
+  }, [locked, renaming, subdomain, team]);
 
   const handlePublicBrandingChange = React.useCallback(
     (checked: boolean) =>
@@ -413,7 +444,7 @@ function Details() {
 
           <SettingsSection title={t("Behavior")}>
             <SettingRow
-              visible={isCloudHosted}
+              visible={usesWorkspaceSubdomains}
               label={t("Subdomain")}
               name="subdomain"
               description={
@@ -435,15 +466,25 @@ function Details() {
                 id="subdomain"
                 value={subdomain || ""}
                 onChange={handleSubdomainChange}
-                onBlur={handleSubdomainBlur}
+                onBlur={env.ENABLE_MULTI_WORKSPACE ? undefined : handleSubdomainBlur}
+                disabled={locked || renaming}
                 autoComplete="off"
                 minLength={TeamValidation.minSubdomainLength}
                 maxLength={
-                  isCloudHosted
+                  usesWorkspaceSubdomains
                     ? TeamValidation.maxSubdomainLength
                     : TeamValidation.maxSubdomainSelfHostedLength
                 }
               />
+              {env.ENABLE_MULTI_WORKSPACE && !locked && (
+                <Button
+                  type="button"
+                  onClick={handleRename}
+                  disabled={renaming || !subdomain || subdomain === team.subdomain}
+                >
+                  {t("Save")}
+                </Button>
+              )}
             </SettingRow>
             <SettingRow
               label={t("Start view")}

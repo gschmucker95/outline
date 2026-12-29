@@ -47,6 +47,7 @@ import env from "@server/env";
 import { ValidationError } from "@server/errors";
 import DeleteAttachmentTask from "@server/queues/tasks/DeleteAttachmentTask";
 import parseAttachmentIds from "@server/utils/parseAttachmentIds";
+import { workspaceSubdomainWhere } from "@server/utils/workspaceSubdomain";
 import Attachment from "./Attachment";
 import AuthenticationProvider from "./AuthenticationProvider";
 import Collection from "./Collection";
@@ -67,6 +68,8 @@ import { SkipChangeset } from "./decorators/Changeset";
 export enum TeamFlag {
   MarkedSafe = "markedSafe",
   MultiWorkspaceMigrated = "multiWorkspaceMigrated",
+  MultiWorkspacePrimary = "multiWorkspacePrimary",
+  MultiWorkspaceEditorCreation = "multiWorkspaceEditorCreation",
 }
 
 const avatarRedirectPattern = new RegExp(attachmentRedirectRegex.source, "i");
@@ -261,6 +264,31 @@ class Team extends ParanoidModel<
   previousSubdomains: string[] | null;
 
   // getters
+
+  /** Identify the original workspace by its stable flag, never its DNS name. */
+  get isPrimaryWorkspace(): boolean {
+    return !!(
+      this.getFlag(TeamFlag.MultiWorkspacePrimary) ||
+      this.getFlag(TeamFlag.MultiWorkspaceMigrated)
+    );
+  }
+
+  /** Prevent destructive changes while the migration target must stay stable. */
+  get isProtectedWorkspace(): boolean {
+    return (
+      this.isPrimaryWorkspace &&
+      (env.PROTECT_DEFAULT_WORKSPACE || env.MIGRATE_EXISTING_WORKSPACE)
+    );
+  }
+
+  /** Preserve the admin-only policy when upgrading a database with a true default. */
+  get allowsMemberWorkspaceCreation(): boolean {
+    return (
+      this.memberTeamCreate &&
+      (!env.ENABLE_MULTI_WORKSPACE ||
+        !!this.getFlag(TeamFlag.MultiWorkspaceEditorCreation))
+    );
+  }
 
   /**
    * Returns whether the team has been suspended and is no longer accessible.
@@ -622,11 +650,11 @@ class Team extends ParanoidModel<
 
       if (!previousSubdomains.includes(previousSubdomain)) {
         // Assign a new array, Sequelize does not detect in-place mutation.
-        // Keep up to a maximum of 3 previous subdomains.
-        model.previousSubdomains = [
-          ...previousSubdomains,
-          previousSubdomain,
-        ].slice(-3);
+        // Old self-hosted bookmarks must never lead to a different workspace.
+        const history = [...previousSubdomains, previousSubdomain];
+        model.previousSubdomains = env.ENABLE_MULTI_WORKSPACE
+          ? history
+          : history.slice(-3);
       }
     }
 
@@ -717,7 +745,9 @@ class Team extends ParanoidModel<
     // if there are less than the minimum length, use a default subdomain
     const normalized = slugify(withoutTld, { lower: true, strict: true });
     const base =
-      normalized.length < 3 || RESERVED_SUBDOMAINS.includes(normalized)
+      normalized.length < 3 ||
+      RESERVED_SUBDOMAINS.includes(normalized) ||
+      (env.ENABLE_MULTI_WORKSPACE && normalized.startsWith("xn--"))
         ? "team"
         : normalized;
 
@@ -730,7 +760,9 @@ class Team extends ParanoidModel<
     for (;;) {
       const existing = await this.findOne({
         ...options,
-        where: { subdomain },
+        where: env.ENABLE_MULTI_WORKSPACE
+          ? workspaceSubdomainWhere(subdomain)
+          : { subdomain },
         paranoid: false,
       });
 

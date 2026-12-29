@@ -1,7 +1,11 @@
 import type { InferCreationAttributes } from "sequelize";
+import env from "@server/env";
 import { traceFunction } from "@server/logging/tracing";
 import { Team } from "@server/models";
+import { LockHelper } from "@server/storage/LockHelper";
+import { sequelize } from "@server/storage/database";
 import type { Context } from "@server/types";
+import { workspaceSubdomainLock } from "@server/utils/workspaceSubdomain";
 
 type Props = {
   /** The displayed name of the team */
@@ -18,6 +22,8 @@ type Props = {
     name: string;
     /** External identifier of the authentication provider */
     providerId: string;
+    /** Preserve disabled providers when creating a self-hosted workspace. */
+    enabled?: boolean;
   }[];
 };
 
@@ -27,6 +33,10 @@ async function teamCreator(
 ): Promise<Team> {
   if (!avatarUrl?.startsWith("http")) {
     avatarUrl = null;
+  }
+
+  if (env.ENABLE_MULTI_WORKSPACE && !env.isCloudHosted) {
+    await LockHelper.acquire(sequelize, workspaceSubdomainLock, ctx.transaction);
   }
 
   const availableSubdomain = await Team.findAvailableSubdomain(subdomain, {

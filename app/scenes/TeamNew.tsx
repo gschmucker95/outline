@@ -47,10 +47,16 @@ function TeamNew({ user }: Props) {
     <>
       <form onSubmit={handleSubmit}>
         <Notice>
-          <Trans>
-            Please note that workspaces are completely separate. They can have a
-            different domain, settings, users, and billing.
-          </Trans>
+          {env.ENABLE_MULTI_WORKSPACE ? (
+            <Trans>
+              Each workspace has its own subdomain, settings, and members.
+            </Trans>
+          ) : (
+            <Trans>
+              Please note that workspaces are completely separate. They can have a
+              different domain, settings, users, and billing.
+            </Trans>
+          )}
         </Notice>
 
         <p />

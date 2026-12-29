@@ -35,11 +35,16 @@ allow(User, "share", Team, (actor, team) =>
 allow(User, "createTeam", Team, (actor, team) =>
   and(
     //
-    isCloudHosted() || (env.ENABLE_MULTI_WORKSPACE && actor.isAdmin),
+    env.usesWorkspaceSubdomains,
     isTeamModel(actor, team),
     !actor.isGuest,
     !actor.isViewer,
-    or(actor.isAdmin, !!team?.memberTeamCreate)
+    or(
+      actor.isAdmin,
+      isCloudHosted()
+        ? !!team?.memberTeamCreate
+        : actor.isMember && !!team?.allowsMemberWorkspaceCreation
+    )
   )
 );
 
@@ -48,8 +53,19 @@ allow(User, "update", Team, isTeamAdmin);
 allow(User, "delete", Team, (actor, team) =>
   and(
     //
-    isCloudHosted(),
-    isTeamAdmin(actor, team)
+    isTeamAdmin(actor, team),
+    or(
+      isCloudHosted(),
+      and(
+        env.ENABLE_MULTI_WORKSPACE,
+        env.ENABLE_WORKSPACE_DELETION,
+        env.EMAIL_ENABLED,
+        !!actor.email,
+        !actor.isSuspended,
+        !team?.isSuspended,
+        !team?.isProtectedWorkspace
+      )
+    )
   )
 );
 

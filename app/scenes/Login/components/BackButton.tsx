@@ -25,6 +25,18 @@ export function BackButton({ onBack, config }: Props) {
     );
   }
 
+  if (env.ENABLE_MULTI_WORKSPACE) {
+    if (!isSubdomain || !parseDomain(window.location.origin).teamSubdomain) {
+      return null;
+    }
+
+    return (
+      <Link href={env.URL}>
+        <BackIcon /> {t("Back to home")}
+      </Link>
+    );
+  }
+
   // In the desktop app any host other than the default is one the user has
   // switched to, so back always returns to the default host.
   if (Desktop.isElectron()) {

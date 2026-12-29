@@ -26,7 +26,7 @@ import useStores from "~/hooks/useStores";
 import { Theme } from "~/stores/UiStore";
 import { client } from "~/utils/ApiClient";
 import { AuthorizationError, OfflineError } from "~/utils/errors";
-import isCloudHosted from "~/utils/isCloudHosted";
+import { usesWorkspaceSubdomains } from "~/utils/isCloudHosted";
 import { changeLanguage, detectLanguage } from "~/utils/language";
 import Loading from "../Document/components/Loading";
 import ErrorOffline from "../Errors/ErrorOffline";
@@ -216,7 +216,7 @@ function SharedScene() {
         <Suspense fallback={null}>
           <Login>
             {(config) =>
-              config?.name && isCloudHosted ? (
+              config?.name && usesWorkspaceSubdomains ? (
                 <Content>
                   {t(
                     "{{ teamName }} is using {{ appName }} to share documents. Please log in to continue.",

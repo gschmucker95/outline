@@ -1,7 +1,12 @@
 import Router from "@koa/router";
+import { subMinutes } from "date-fns";
 import { UserRole } from "@shared/types";
 import teamCreator from "@server/commands/teamCreator";
 import teamUpdater from "@server/commands/teamUpdater";
+import {
+  deleteWorkspace,
+  requestWorkspaceDeletion,
+} from "@server/commands/workspaceDeletion";
 import ConfirmTeamDeleteEmail from "@server/emails/templates/ConfirmTeamDeleteEmail";
 import env from "@server/env";
 import { ValidationError } from "@server/errors";
@@ -15,7 +20,9 @@ import { presentTeam, presentPolicies } from "@server/presenters";
 import { AuthenticationType } from "@server/types";
 import type { Context } from "@server/types";
 import { RateLimiterStrategy } from "@server/utils/RateLimiter";
+import { SessionsCookieHelper } from "@server/utils/SessionsCookieHelper";
 import { safeEqual } from "@server/utils/crypto";
+import { clearCSRFCookie } from "@server/utils/csrf";
 import * as T from "./schema";
 
 const router = new Router();
@@ -30,15 +37,29 @@ const handleTeamUpdate = async (ctx: Context<T.TeamsUpdateSchemaReq>) => {
   });
   authorize(user, "update", team);
 
+  const previousSubdomain = team.subdomain;
   const updatedTeam = await teamUpdater(ctx, {
     params: ctx.input.body,
     user,
     team,
   });
 
+  const transferSession =
+    env.ENABLE_MULTI_WORKSPACE &&
+    !env.isCloudHosted &&
+    ctx.auth.type === AuthenticationType.APP &&
+    ctx.input.body.subdomain !== undefined &&
+    updatedTeam.subdomain !== previousSubdomain &&
+    updatedTeam.url !== new URL(ctx.href).origin;
+
   ctx.body = {
     data: presentTeam(updatedTeam),
     policies: presentPolicies(user, [updatedTeam]),
+    ...(transferSession && {
+      transferUrl: `${updatedTeam.url}/auth/redirect?token=${user.getTransferToken(
+        ctx.auth.service
+      )}`,
+    }),
   };
 };
 
@@ -71,12 +92,20 @@ router.post(
 
     const { user } = ctx.auth;
     const { team } = user;
-    authorize(user, "delete", team);
+    const multiWorkspace = env.ENABLE_MULTI_WORKSPACE && !env.isCloudHosted;
+    let deleteConfirmationCode: string;
+    if (multiWorkspace) {
+      deleteConfirmationCode = await requestWorkspaceDeletion(ctx);
+    } else {
+      authorize(user, "delete", team);
+      deleteConfirmationCode = team.getDeleteConfirmationCode(user);
+    }
 
     await new ConfirmTeamDeleteEmail({
       to: user.email,
       language: user.language,
-      deleteConfirmationCode: team.getDeleteConfirmationCode(user),
+      deleteConfirmationCode,
+      ...(multiWorkspace && { teamName: team.name, teamUrl: team.url }),
     }).schedule();
 
     ctx.body = {
@@ -97,17 +126,29 @@ router.post(
     const { user } = auth;
     const { team } = user;
 
-    authorize(user, "delete", team);
+    if (env.ENABLE_MULTI_WORKSPACE && !env.isCloudHosted) {
+      await deleteWorkspace(ctx, code);
 
-    if (env.EMAIL_ENABLED) {
-      const deleteConfirmationCode = team.getDeleteConfirmationCode(user);
+      const sessions = SessionsCookieHelper.read(ctx);
+      delete sessions[team.id];
+      SessionsCookieHelper.write(ctx, sessions);
+      ctx.cookies.set("accessToken", "", {
+        sameSite: "lax",
+        expires: subMinutes(new Date(), 1),
+      });
+      clearCSRFCookie(ctx);
+    } else {
+      authorize(user, "delete", team);
+      if (env.EMAIL_ENABLED) {
+        const deleteConfirmationCode = team.getDeleteConfirmationCode(user);
 
-      if (!safeEqual(code, deleteConfirmationCode)) {
-        throw ValidationError("The confirmation code was incorrect");
+        if (!safeEqual(code, deleteConfirmationCode)) {
+          throw ValidationError("The confirmation code was incorrect");
+        }
       }
-    }
 
-    await team.destroyWithCtx(ctx);
+      await team.destroyWithCtx(ctx);
+    }
 
     ctx.body = {
       success: true,
@@ -139,6 +180,8 @@ router.post(
       (provider) => ({
         name: provider.name,
         providerId: provider.providerId,
+        ...(env.ENABLE_MULTI_WORKSPACE &&
+          !env.isCloudHosted && { enabled: provider.enabled }),
       })
     );
 

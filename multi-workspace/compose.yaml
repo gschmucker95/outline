@@ -17,6 +17,8 @@ services:
       FORCE_HTTPS: "false"
       PROXY_HEADERS_TRUSTED: "false"
       ENABLE_MULTI_WORKSPACE: "true"
+      ENABLE_WORKSPACE_DELETION: "${ENABLE_WORKSPACE_DELETION:-false}"
+      PROTECT_DEFAULT_WORKSPACE: "${PROTECT_DEFAULT_WORKSPACE:-true}"
       TELEMETRY: "false"
       SECRET_KEY: "${MW_SECRET_KEY:?Run bash multi-workspace/start.sh first}"
       UTILS_SECRET: "${MW_UTILS_SECRET:?Missing MW_UTILS_SECRET}"

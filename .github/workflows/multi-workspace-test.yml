@@ -136,14 +136,14 @@ jobs:
         run: |
           set -euo pipefail
           export DOCKER_CONFIG="$(mktemp -d)"
-          if docker manifest inspect "$IMAGE_NAME" >/dev/null 2>&1; then
-            echo "Anonymous manifest available."
+          if docker pull "$IMAGE_NAME"; then
+            echo "Anonymous pull succeeded."
           else
-            echo "Anonymous manifest unavailable. Use an authenticated pull or the archive."
+            echo "Anonymous pull unavailable. Use an authenticated pull or the archive."
+            trap 'docker logout ghcr.io >/dev/null' EXIT
+            printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+            docker pull "$IMAGE_NAME"
           fi
-          trap 'docker logout ghcr.io >/dev/null' EXIT
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker pull "$IMAGE_NAME"
           test "$(docker image inspect "$IMAGE_NAME" -f '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
           docker image inspect "$IMAGE_NAME" -f '{{range .RepoDigests}}{{println .}}{{end}}' | grep -Fx "$DIGEST_REF"
           echo "OK. Verified registry pull $IMAGE_NAME"

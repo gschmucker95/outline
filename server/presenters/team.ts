@@ -1,5 +1,6 @@
 import { pick } from "es-toolkit";
 import { TeamPreference } from "@shared/types";
+import env from "@server/env";
 import type { Team } from "@server/models";
 
 export default function presentTeam(team: Team) {
@@ -10,7 +11,10 @@ export default function presentTeam(team: Team) {
     avatarUrl: team.avatarUrl,
     sharing: team.sharing,
     memberCollectionCreate: team.memberCollectionCreate,
-    memberTeamCreate: team.memberTeamCreate,
+    memberTeamCreate: team.allowsMemberWorkspaceCreation,
+    ...(env.ENABLE_MULTI_WORKSPACE && {
+      workspaceAddressLocked: !!team.domain || team.isProtectedWorkspace,
+    }),
     defaultCollectionId: team.defaultCollectionId,
     documentEmbeds: team.documentEmbeds,
     guestSignin: team.emailSigninEnabled,

@@ -334,13 +334,14 @@ export default class AuthStore extends Store<Team> {
 
   @action
   deleteTeam = async (data: { code: string }) => {
+    const deletedTeamId = this.currentTeamId;
     await client.post(`/teams.delete`, data);
 
     runInAction(() => {
       this.currentUserId = null;
       this.currentTeamId = null;
       this.availableTeams = this.availableTeams?.filter(
-        (team) => team.id !== this.team?.id
+        (team) => team.id !== deletedTeamId
       );
     });
   };

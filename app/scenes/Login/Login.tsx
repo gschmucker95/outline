@@ -44,7 +44,11 @@ import { Notices } from "./components/Notices";
 import { PasskeyAuthenticationProvider } from "./components/PasskeyAuthenticationProvider";
 import { SigningIn } from "./components/SigningIn";
 import { SwitchHostButton } from "./components/SwitchHostButton";
-import { navigateToSubdomain } from "./urls";
+import {
+  getWorkspaceLoginUrl,
+  navigateToSubdomain,
+  workspaceOAuthPath,
+} from "./urls";
 import lazyWithRetry from "@shared/utils/lazyWithRetry";
 import { getRedirectUrl } from "~/utils/urls";
 
@@ -106,10 +110,9 @@ function Login({ children, onBack }: Props) {
       const data = Object.fromEntries(new FormData(event.currentTarget));
       const subdomain = String(data.subdomain).trim().toLowerCase();
       if (env.ENABLE_MULTI_WORKSPACE) {
-        if (/^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/.test(subdomain)) {
-          const url = new URL(env.URL);
-          url.hostname = `${subdomain}.${getBaseDomain()}`;
-          window.location.assign(url.origin);
+        const url = getWorkspaceLoginUrl(subdomain);
+        if (url) {
+          window.location.assign(url.href);
         }
         return;
       }
@@ -124,6 +127,11 @@ function Login({ children, onBack }: Props) {
   }, [auth]);
 
   React.useEffect(() => {
+    // Keep OAuth parameters out of the installation's signup cookie.
+    if (env.ENABLE_MULTI_WORKSPACE && workspaceOAuthPath.test(location.pathname)) {
+      return;
+    }
+
     const entries = Object.fromEntries(query.entries());
     const existing = getCookie("signupQueryParams");
 
@@ -132,7 +140,7 @@ function Login({ children, onBack }: Props) {
     if (Object.keys(entries).length && !query.get("notice") && !existing) {
       setCookie("signupQueryParams", JSON.stringify(entries));
     }
-  }, [query]);
+  }, [location.pathname, query]);
 
   // A passkey login initiated from the desktop app must complete the login
   // ceremony even when this browser already has a session.

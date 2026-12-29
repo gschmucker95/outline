@@ -7,6 +7,7 @@ import auth from "@server/middlewares/authentication";
 import { transaction } from "@server/middlewares/transaction";
 import validate from "@server/middlewares/validate";
 import { Team, User } from "@server/models";
+import { TeamFlag } from "@server/models/Team";
 import { LockHelper } from "@server/storage/LockHelper";
 import { sequelize } from "@server/storage/database";
 import type { Context } from "@server/types";
@@ -45,6 +46,11 @@ router.post(
       subdomain: teamName,
       authenticationProviders: [],
     });
+
+    if (env.ENABLE_MULTI_WORKSPACE) {
+      team.setFlag(TeamFlag.MultiWorkspacePrimary);
+      await team.save({ transaction });
+    }
 
     const user = await User.createWithCtx(ctx, {
       name: userName,

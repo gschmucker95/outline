@@ -15,6 +15,7 @@ import OutlineIcon from "~/components/Icons/OutlineIcon";
 import env from "~/env";
 import { detectLanguage } from "~/utils/language";
 import Login from "../Login";
+import { getWorkspaceSessionUrl } from "../urls";
 import { Background } from "./Background";
 import { Centered } from "./Centered";
 
@@ -57,9 +58,15 @@ export function TeamSwitcher({ sessions, description }: Props) {
         </Text>
         {Object.keys(sessions).map((teamId) => {
           const session = sessions[teamId];
-          const location = sanitizeUrl(session.url + pathname + search);
+          const target = env.ENABLE_MULTI_WORKSPACE
+            ? getWorkspaceSessionUrl(session.url)
+            : session.url + pathname + search;
+          if (!target) {
+            return null;
+          }
+
           return (
-            <TeamLink href={location} key={teamId}>
+            <TeamLink href={sanitizeUrl(target)} key={teamId}>
               <Avatar
                 variant={AvatarVariant.Square}
                 model={{

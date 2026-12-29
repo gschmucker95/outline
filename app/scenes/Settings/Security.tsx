@@ -25,7 +25,7 @@ import Text from "~/components/Text";
 import useCurrentTeam from "~/hooks/useCurrentTeam";
 import usePolicy from "~/hooks/usePolicy";
 import useStores from "~/hooks/useStores";
-import isCloudHosted from "~/utils/isCloudHosted";
+import { usesWorkspaceSubdomains } from "~/utils/isCloudHosted";
 import SettingRow from "./components/SettingRow";
 import { SettingsSection } from "./components/SettingsSection";
 
@@ -276,7 +276,7 @@ function Security() {
   const handleInviteRequiredChange = React.useCallback(
     async (checked: boolean) => {
       const inviteRequired = checked;
-      const newData = { ...data, inviteRequired };
+      const newData = { inviteRequired };
 
       if (inviteRequired) {
         dialogs.openModal({
@@ -305,7 +305,7 @@ function Security() {
         await saveData(newData);
       }
     },
-    [data, saveData, t, dialogs, team.signinMethods]
+    [saveData, t, dialogs, team.signinMethods]
   );
 
   const handleSignoutAll = React.useCallback(() => {
@@ -353,7 +353,7 @@ function Security() {
             onChange={handleMembersCanInviteChange}
           />
         </SettingRow>
-        {isCloudHosted && (
+        {usesWorkspaceSubdomains && (
           <SettingRow
             label={t("Require invites")}
             name="inviteRequired"
@@ -508,7 +508,7 @@ function Security() {
             onChange={handleMemberCollectionCreateChange}
           />
         </SettingRow>
-        {isCloudHosted && (
+        {usesWorkspaceSubdomains && (
           <SettingRow
             label={t("Workspace creation")}
             name="memberTeamCreate"

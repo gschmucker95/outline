@@ -25,7 +25,7 @@ import {
   NotFoundError,
   UnprocessableEntityError,
 } from "~/utils/errors";
-import isCloudHosted from "~/utils/isCloudHosted";
+import { usesWorkspaceSubdomains } from "~/utils/isCloudHosted";
 import { detectLanguage } from "~/utils/language";
 import Login from "./Login";
 import { OAuthScopeHelper } from "./OAuthScopeHelper";
@@ -40,14 +40,14 @@ export default function OAuthAuthorize() {
   const team = useCurrentTeam({ rejectOnEmpty: false });
   const sessions = useWorkspaceSessions();
 
-  // We're self-hosted or on a team subdomain already, just show the authorize screen.
+  // A signed-in workspace can show the authorization screen directly.
   if (team) {
     return <Authorize />;
   }
 
-  // Cloud hosted and on root domain – show the workspace switcher.
+  // The installation root has no workspace of its own.
   const hasRememberedWorkspaces = Object.keys(sessions).length > 0;
-  if (isCloudHosted && hasRememberedWorkspaces && isAppRootDomain()) {
+  if (usesWorkspaceSubdomains && hasRememberedWorkspaces && isAppRootDomain()) {
     return (
       <TeamSwitcher
         sessions={sessions}

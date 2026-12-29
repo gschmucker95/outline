@@ -2,7 +2,7 @@
 # Generate .env with setup.sh before starting this stack.
 services:
   outline-mw:
-    image: ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.2
+    image: ghcr.io/gschmucker95/outline-multi-workspace:1.14.1-mw.3
     pull_policy: missing
     restart: unless-stopped
     init: true
@@ -18,6 +18,8 @@ services:
       ENABLE_MULTI_WORKSPACE: "${ENABLE_MULTI_WORKSPACE:-true}"
       MIGRATE_EXISTING_WORKSPACE: "${MIGRATE_EXISTING_WORKSPACE:-false}"
       DEFAULT_WORKSPACE_SUBDOMAIN: "${DEFAULT_WORKSPACE_SUBDOMAIN:-}"
+      ENABLE_WORKSPACE_DELETION: "${ENABLE_WORKSPACE_DELETION:-false}"
+      PROTECT_DEFAULT_WORKSPACE: "${PROTECT_DEFAULT_WORKSPACE:-true}"
       TELEMETRY: "false"
       SECRET_KEY: "${MW_SECRET_KEY:?Run setup.sh first}"
       UTILS_SECRET: "${MW_UTILS_SECRET:?Run setup.sh first}"
