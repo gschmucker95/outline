@@ -67,15 +67,7 @@ export default function Routes() {
         </Switch>
       ) : (
         <Switch>
-          {env.ENABLE_MULTI_WORKSPACE && showTeamSwitcher ? (
-            <Route
-              exact
-              path="/"
-              render={() => <TeamSwitcher sessions={sessions} />}
-            />
-          ) : (
-            <Route exact path="/" component={Login} />
-          )}
+          <Route exact path="/" component={Login} />
           <Route exact path="/create" component={Login} />
           <Route exact path="/logout" component={Logout} />
           <Route exact path="/desktop-redirect" component={DesktopRedirect} />

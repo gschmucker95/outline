@@ -113,8 +113,10 @@ try {
   const links = page.locator("a[href]");
   const alphaLink = links.filter({ hasText: "Alpha" }).first();
   const bravoLink = links.filter({ hasText: "Bravo" }).first();
-  await input.or(alphaLink).or(bravoLink).first().waitFor();
-  const chooserWorks = await alphaLink.isVisible() && await bravoLink.isVisible();
+  const chooserWorks = await Promise.all([
+    alphaLink.waitFor({ timeout: 10000 }),
+    bravoLink.waitFor({ timeout: 10000 }),
+  ]).then(() => true, () => false);
   if (chooserWorks) {
     step = "follow the link to Alpha";
     await alphaLink.click();
@@ -135,7 +137,7 @@ try {
   await page.getByText(/^New workspace/).first().waitFor();
   console.log("OK. New workspace is available to the administrator.");
   step = "switch to Bravo from Alpha";
-  await page.getByText("Bravo", { exact: true }).first().click();
+  await page.locator('[role="menu"]').getByText("Bravo", { exact: true }).first().click();
   await page.waitForURL((u) => u.origin === bravo && u.pathname !== "/");
   await account.waitFor();
   console.log("OK. Browser workspace switch via account menu.");
@@ -169,7 +171,12 @@ async function reportPage() {
       enabled: window.env?.ENABLE_MULTI_WORKSPACE === true,
       root: window.env?.URL === window.location.origin,
       remembered: count,
-      chooser: labels.includes("Choose a workspace"),
+      chooser: labels.includes("Choose a workspace") || labels.includes("Choose workspace"),
+      rendered: document.querySelector("#root")?.childElementCount,
+      error: labels.includes("Error"),
+      heading: !!document.querySelector("h1, h2"),
+      buttonCount: document.querySelectorAll("button").length,
+      login: !!document.querySelector('form[action="/auth/email"]'),
       subdomainInput: !!document.querySelector('input[name="subdomain"]'),
       alpha: labels.includes("Alpha"),
       bravo: labels.includes("Bravo"),
