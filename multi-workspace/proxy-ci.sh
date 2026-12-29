@@ -17,8 +17,13 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
   -subj '/CN=*.wiki.example.test' -addext 'subjectAltName=DNS:*.wiki.example.test' \
   -keyout "$certDir/key.pem" -out "$certDir/cert.pem" 2>/dev/null
 cat > "$certDir/test.conf" <<'NGINX'
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  '' close;
+}
 server {
   listen 443 ssl;
+  http2 on;
   server_name *.wiki.example.test;
   ssl_certificate /tls/cert.pem;
   ssl_certificate_key /tls/key.pem;
@@ -29,7 +34,7 @@ server {
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection "upgrade";
+    proxy_set_header Connection $connection_upgrade;
     proxy_http_version 1.1;
     proxy_pass http://docker-host.test:3010;
   }

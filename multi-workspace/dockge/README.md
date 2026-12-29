@@ -95,6 +95,7 @@ In Dockge **Scan Stacks Folder** wählen, **outline-mw** öffnen und den Stack s
 | Access List | Nur eigene IP oder VPN |
 | SSL Certificate | `*.wiki.example.org` |
 | Force SSL | Ein |
+| HTTP/2 Support | Ein |
 
 NPM beendet TLS auf Port 443 und leitet zur privaten Adresse des Docker-Hosts per HTTP weiter. Hostname und Protokoll müssen beim Backend ankommen. Bei NPM mit den üblichen Proxy-Vorgaben sind keine eigenen `location`-Blöcke erforderlich. Für Anhänge bis 25 MiB kann unter **Advanced** Folgendes gesetzt werden.
 

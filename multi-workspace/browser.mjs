@@ -57,13 +57,30 @@ const page = await browser.newPage({
   ignoreHTTPSErrors: testProxy, // CI-only, short-lived, self-signed certificate
   viewport: { width: 1440, height: 900 },
 });
-page.setDefaultTimeout(20000);
+page.setDefaultTimeout(30000);
 let step = "start";
 let lastResponse = 0;
 const navigation = [];
 const appErrors = [];
+let rateLimited = false;
+let scriptCount = 0;
+const resourceErrors = new Set();
+page.on("requestfailed", (request) => {
+  if (request.resourceType() === "script") {
+    resourceErrors.add(request.failure()?.errorText?.match(/ERR_[A-Z_]+/)?.[0] ?? "script");
+  }
+});
 page.on("pageerror", (error) => appErrors.push(error.name));
 page.on("response", (response) => {
+  if (response.status() === 429) {
+    rateLimited = true;
+  }
+  if (response.request().resourceType() === "script") {
+    scriptCount++;
+    if (response.status() >= 400) {
+      resourceErrors.add("script HTTP " + response.status());
+    }
+  }
   if (response.request().isNavigationRequest()) {
     lastResponse = response.status();
     const { pathname } = new URL(response.url());
@@ -80,10 +97,31 @@ await page.route("**/*", (route) => {
   return [app, alpha, bravo].includes(origin) ? route.continue() : route.abort();
 });
 
+// Retry a blank GET landing page once. Never replay a form submission or
+// a redirect carrying a one-time email link.
+async function waitForLanding(origin, locator) {
+  try {
+    await locator.waitFor({ timeout: 20000 });
+  } catch (error) {
+    if (page.url() !== origin + "/") {
+      throw error;
+    }
+    await reportPage();
+    console.log("Retrying landing page once", origin, scriptCount, [...resourceErrors]);
+    if (rateLimited) {
+      await delay(61000);
+      rateLimited = false;
+    }
+    await page.goto(origin);
+    await locator.waitFor();
+  }
+}
+
 async function login(origin) {
   step = "request email on " + origin;
   const seen = new Set((await messages()).map((item) => item.ID));
   const form = page.locator('form[action="/auth/email"]');
+  await waitForLanding(origin, form.locator('button[type="submit"]'));
   await form.locator('button[type="submit"]').click();
   await form.locator('input[name="email"]').fill(email);
   await form.locator('button[type="submit"]').click();
@@ -112,6 +150,7 @@ async function setupBehindProxy() {
   step = "first-run workspace setup via HTTPS";
   await page.goto(app);
   const setup = page.locator('form[action="/api/installation.create"]');
+  await waitForLanding(app, setup.locator('[name="teamName"]'));
   await setup.locator('[name="teamName"]').fill("Alpha");
   await setup.locator('[name="userName"]').fill("Outline Tester");
   await setup.locator('[name="userEmail"]').fill(email);
@@ -171,6 +210,7 @@ try {
   step = "choose a workspace in a clean browser";
   await page.goto(app);
   const input = page.locator('input[name="subdomain"]');
+  await waitForLanding(app, input);
   await input.fill("alpha");
   await input.press("Enter");
   await page.waitForURL(alpha + "/");
@@ -211,6 +251,7 @@ try {
   await reportPage().catch(() => undefined);
   // Avoid Playwright error messages containing the one-time link or cookies.
   console.error("Navigation status history", navigation.slice(-12), appErrors.slice(-3));
+  console.error("Script responses, errors and rate limit", scriptCount, [...resourceErrors], rateLimited);
   console.error("Browser test failed at " + step + " (navigation status " + lastResponse + ")");
   process.exitCode = 1;
 } finally {
