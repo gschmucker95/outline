@@ -279,6 +279,11 @@ try {
     if (await page.getByText(/^Delete workspace/).count()) {
       throw new Error("Deletion should be disabled by default");
     }
+    // Loading both settings pages with the cache disabled consumes most of
+    // the IP budget. Reset the window before issuing the one-time transfer.
+    console.log("OK. Waiting for the standard request window before changing hosts.");
+    await delay(61000);
+    rateLimited = false;
     step = "enter a new address in workspace settings";
     await page.keyboard.press("Escape");
     const save = page.locator("button#saveWorkspaceSubdomain");
@@ -302,7 +307,10 @@ try {
         element: hit?.tagName,
       };
     });
-    console.log("Save control layout", geometry);
+    if (!geometry.separate || !geometry.clickable) {
+      throw new Error("Overlapping workspace controls");
+    }
+    console.log("OK. Save control is reachable without overlapping the address input.");
     const [updated] = await Promise.all([
       page.waitForResponse((response) =>
         new URL(response.url()).pathname === "/api/teams.update" &&
@@ -318,7 +326,25 @@ try {
     step = "transfer login to renamed workspace via HTTPS";
     await page.waitForURL((u) => u.origin === renamed && !u.pathname.startsWith("/auth/"));
     step = "render authenticated account after subdomain change";
-    await account.waitFor();
+    try {
+      await account.waitFor({ timeout: 20000 });
+    } catch (error) {
+      // Only a read-only home GET may be repeated after an asset rate limit.
+      // Never repeat the update or navigate to the one-time transfer link.
+      if (!rateLimited || page.url() !== renamed + "/home") {
+        throw error;
+      }
+      console.log("Retrying landing page once after the request window.");
+      await delay(61000);
+      await page.goto(renamed + "/home");
+      await account.waitFor();
+    }
+    const signedIn = await page.context().cookies([renamed]);
+    if (!signedIn.some((cookie) =>
+      cookie.name === "accessToken" && cookie.domain === new URL(renamed).hostname &&
+      cookie.httpOnly && cookie.secure)) {
+      throw new Error("Missing session after rename");
+    }
     console.log("OK. Security settings, deletion disabled by default and browser transfer on rename.");
   }
 } catch {
