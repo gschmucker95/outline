@@ -12,7 +12,8 @@ const originFor = (label) =>
 const app = originFor("app");
 const alpha = originFor("alpha");
 const bravo = originFor("bravo");
-const renamed = originFor("bravo-new");
+const newLabel = "delta";
+const renamed = originFor(newLabel);
 const mailpit = `http://127.0.0.1:${testProxy ? 18025 : 8025}/api/v1`;
 const email = "admin@example.com";
 
@@ -96,6 +97,9 @@ page.on("response", (response) => {
 await page.route("**/*", (route) => {
   const origin = new URL(route.request().url()).origin;
   const allowed = [app, alpha, bravo].includes(origin) || (testProxy && origin === renamed);
+  if (!allowed && route.request().isNavigationRequest()) {
+    console.log("Blocked navigation outside the test hosts.");
+  }
   return allowed ? route.continue() : route.abort();
 });
 
@@ -272,10 +276,33 @@ try {
     if (await page.getByText(/^Delete workspace/).count()) {
       throw new Error("Deletion should be disabled by default");
     }
-    step = "change workspace address via HTTPS";
-    await field.fill("bravo-new");
-    await page.getByRole("button", { name: "Save", exact: true }).first().click();
+    step = "enter a new address in workspace settings";
+    await page.keyboard.press("Escape");
+    const save = page.locator("button#saveWorkspaceSubdomain");
+    await save.waitFor();
+    await field.click();
+    await field.selectText();
+    await field.pressSequentially(newLabel, { delay: 50 });
+    await page.waitForFunction((label) =>
+      document.querySelector("input#subdomain")?.value === label &&
+      document.querySelector("button#saveWorkspaceSubdomain")?.disabled === false, newLabel);
+    step = "save workspace address via HTTPS";
+    console.log("OK. Editable subdomain, enabled save button, deletion disabled by default.");
+    const [updated] = await Promise.all([
+      page.waitForResponse((response) =>
+        new URL(response.url()).pathname === "/api/teams.update" &&
+        response.request().method() === "POST"),
+      save.click(),
+    ]);
+    console.log("Subdomain update HTTP status", updated.status());
+    if (!updated.ok()) {
+      const details = await updated.json().catch(() => ({}));
+      console.log("Update error class", /^[a-z_]+$/.test(details.error) ? details.error : "other");
+      throw new Error("Unsuccessful update");
+    }
+    step = "transfer login to renamed workspace via HTTPS";
     await page.waitForURL((u) => u.origin === renamed && !u.pathname.startsWith("/auth/"));
+    step = "render authenticated account after subdomain change";
     await account.waitFor();
     console.log("OK. Security settings, deletion disabled by default and browser transfer on rename.");
   }
@@ -312,6 +339,11 @@ async function reportPage() {
       buttonCount: document.querySelectorAll("button").length,
       login: !!document.querySelector('form[action="/auth/email"]'),
       subdomainInput: !!document.querySelector('input[name="subdomain"]'),
+      settingsInput: !!document.querySelector("input#subdomain"),
+      newAddress: document.querySelector("input#subdomain")?.value === "delta",
+      saveDisabled: document.querySelector("button#saveWorkspaceSubdomain")?.disabled,
+      settingsHost: window.location.hostname.startsWith("bravo."),
+      changedHost: window.location.hostname.startsWith("delta."),
       alpha: labels.includes("Alpha"),
       bravo: labels.includes("Bravo"),
       menu: !!document.querySelector('[role="menu"]'),

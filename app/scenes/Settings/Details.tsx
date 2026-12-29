@@ -244,7 +244,10 @@ function Details() {
     try {
       const expected = new URL(env.URL);
       expected.hostname = `${subdomain}.${getBaseDomain()}`;
-      const response = await client.post("/teams.update", { subdomain });
+      const response = await client.post<{
+        transferUrl?: string;
+        data: { url: string };
+      }>("/teams.update", { subdomain }, { retry: false });
       const target = new URL(response.transferUrl || response.data.url);
       if (
         target.origin !== expected.origin ||
@@ -466,7 +469,9 @@ function Details() {
                 id="subdomain"
                 value={subdomain || ""}
                 onChange={handleSubdomainChange}
-                onBlur={env.ENABLE_MULTI_WORKSPACE ? undefined : handleSubdomainBlur}
+                onBlur={
+                  env.ENABLE_MULTI_WORKSPACE ? undefined : handleSubdomainBlur
+                }
                 disabled={locked || renaming}
                 autoComplete="off"
                 minLength={TeamValidation.minSubdomainLength}
@@ -478,9 +483,12 @@ function Details() {
               />
               {env.ENABLE_MULTI_WORKSPACE && !locked && (
                 <Button
+                  id="saveWorkspaceSubdomain"
                   type="button"
                   onClick={handleRename}
-                  disabled={renaming || !subdomain || subdomain === team.subdomain}
+                  disabled={
+                    renaming || !subdomain || subdomain === team.subdomain
+                  }
                 >
                   {t("Save")}
                 </Button>
