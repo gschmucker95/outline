@@ -38,7 +38,12 @@ NGINX
 docker run --name outline-mw-tls -d --network outline-external-proxy --add-host "docker-host.test:$bindIp" \
   -v "$certDir:/tls:ro" -v "$certDir/test.conf:/etc/nginx/conf.d/default.conf:ro" \
   -p 127.0.0.1:443:443 nginx:1.28-alpine >/dev/null
-curl --silent --show-error --fail --retry 8 --retry-connrefused --retry-delay 1 \
-  --noproxy '*' --cacert "$certDir/cert.pem" --resolve app.wiki.example.test:443:127.0.0.1 \
-  https://app.wiki.example.test/_health -o /dev/null
+# Docker can accept TCP connections before the nginx worker has finished its
+# first TLS setup. Retry the health check, keeping certificate checks enabled.
+if ! curl --silent --show-error --fail --retry 12 --retry-all-errors --retry-delay 1 \
+  --connect-timeout 4 --max-time 8 --noproxy '*' --cacert "$certDir/cert.pem" \
+  --resolve app.wiki.example.test:443:127.0.0.1 https://app.wiki.example.test/_health -o /dev/null; then
+  docker logs --tail 20 outline-mw-tls
+  exit 1
+fi
 echo 'OK. HTTPS health check via published private host port.'
